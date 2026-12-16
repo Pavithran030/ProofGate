@@ -1,0 +1,21 @@
+{
+  "schema_version": "1",
+  "revisions": {
+    "target_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "merge_base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "head_sha": "cccccccccccccccccccccccccccccccccccccccc"
+  },
+  "cell": "BH",
+  "repeat_index": 0,
+  "image_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "config_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "adapter_version": "synthetic-example",
+  "trust_level": "untrusted",
+  "state": "completed",
+  "tests": [
+    {
+      "test_id": "tests/test_counter.py::test_empty",
+      "status": "ASSERTION_FAIL"
+    }
+  ]
+}

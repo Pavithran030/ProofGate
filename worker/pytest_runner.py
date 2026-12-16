@@ -1,0 +1,85 @@
+"""Guest-only pytest adapter. Outcome records are advisory evidence."""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+
+class Recorder:
+    def __init__(self, collector) -> None:
+        self.outcomes: dict[str, str] = {}
+        self.collector = collector
+
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_runtest_protocol(self, item, nextitem):
+        if self.collector:
+            self.collector.switch_context(item.nodeid)
+        yield
+        if self.collector:
+            self.collector.switch_context("")
+
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_runtest_makereport(self, item, call):
+        result = yield
+        report = result.get_result()
+        if report.failed:
+            status = (
+                "ASSERTION_FAIL"
+                if call.when == "call"
+                and call.excinfo
+                and call.excinfo.errisinstance(AssertionError)
+                else "RUNTIME_ERROR"
+            )
+        elif report.skipped:
+            status = "XFAIL" if hasattr(report, "wasxfail") else "SKIP"
+        elif report.when == "call":
+            status = "XPASS" if hasattr(report, "wasxfail") else "PASS"
+        else:
+            return
+        self.outcomes[item.nodeid] = status
+
+
+if __name__ == "__main__":
+    lines, candidates = json.loads(Path("/work/coverage-plan.json").read_text())
+    collector = None
+    if lines is not None:
+        import coverage
+
+        collector = coverage.Coverage(data_file=None, config_file=False)
+        collector.start()
+    recorder = Recorder(collector)
+    sys.path.insert(0, str(Path.cwd()))
+    if Path("src").is_dir():
+        sys.path.insert(0, str(Path("src").resolve()))
+    code = pytest.main(
+        ["-q", "-c", "/dev/null", "--rootdir=.", "--", *(sys.argv[1:] or ["tests"])],
+        plugins=[recorder],
+    )
+    coverage_map = None
+    if collector:
+        collector.stop()
+        coverage_map = {}
+        data = collector.get_data()
+        data.set_query_contexts(
+            ["^" + re.escape(p) + r"(?:$|::|\[)" for p in candidates]
+        )
+        for path, changed in lines.items():
+            _, statements, excluded, _, _ = collector.analysis2(path)
+            executable = (set(statements) - set(excluded)) & set(changed)
+            covered = executable & set(data.lines(str(Path(path).resolve())) or ())
+            coverage_map[path] = [sorted(executable), sorted(covered)]
+    Path("/work/outcomes.json").write_text(
+        json.dumps(
+            {
+                "coverage": coverage_map,
+                "tests": [
+                    {"test_id": t, "status": s}
+                    for t, s in sorted(recorder.outcomes.items())
+                ],
+            }
+        )
+    )
+    raise SystemExit(code)

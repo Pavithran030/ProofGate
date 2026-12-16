@@ -1,0 +1,44 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "maximum": 1,
+      "minimum": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "mode": {
+      "const": "report",
+      "default": "report",
+      "title": "Mode",
+      "type": "string"
+    },
+    "adapter": {
+      "default": "pytest",
+      "enum": [
+        "pytest",
+        "jest",
+        "go"
+      ],
+      "title": "Adapter",
+      "type": "string"
+    },
+    "protected_paths": {
+      "default": [],
+      "items": {
+        "maxLength": 200,
+        "minLength": 1,
+        "pattern": "^[a-zA-Z0-9_.*?/-]+$",
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Protected Paths",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version"
+  ],
+  "title": "Profile",
+  "type": "object"
+}

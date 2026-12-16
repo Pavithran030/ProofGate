@@ -1,0 +1,132 @@
+# Implementation status
+
+## Current Docker-free build
+
+The Python report-only controller is usable locally. Live workload isolation and production readiness remain unverified. The owner requested that infrastructure-dependent testing be skipped. No Docker runtime, Dockerfile or Docker-dependent test remains in the active implementation. The original specification and the historical phase log below retain the earlier design.
+
+| Area | Implemented | Remaining evidence or scope |
+| --- | --- | --- |
+| P0-P1 | Locked package, strict schemas, immutable Git inventory, trusted YAML profile, classification and CLI | Standard dev dependency sync on this disconnected machine lacks the Python 3.12 Windows mypy wheel |
+| P2 | Diskless QEMU/KVM executor, pinned guest boot artifacts, bounded output/timeout handling, bundle builder and doctor | Real VM boot, isolation audit and cleanup after worker failure |
+| P3-P4 | Python snapshot overlays, pytest normalization, three-repeat matrix, candidate-line coverage, integrity flags, independent strict/class-aware evaluation, JSON and Markdown | Live transitions and coverage instrumentation in the guest; dependency-environment changes require review |
+| P5 | Read-only public-PR advisory workflow and composite action using the trusted base checkout | Live GitHub and fork integration; privileged publication and enforcement are disabled |
+| P6 | Public metadata collector, seeded stratified sampling, persisted manifest, resumable local-clone replay, paired verdict export and uncertainty bounds | Historical sample selection, live API validation and the 40-60 PR pilot; zero historical attempts |
+| P7 | Python, CommonJS/Jest and single-module Go adapter implementations, candidate-suite coverage and adapter-aware reports | Live adapter parity, Go coverage, held-out campaign, annotation and competitor comparisons |
+| P8 | Usage guide, reproducible worker assembly procedure, wheel and source distribution | Independent security review and validated release; no tagging or publication |
+
+The installed CLI exercised real synthetic Git objects for report generation, Markdown rendering and benchmark resume/analysis. QEMU lifecycle tests use a test-owned substitute for the emulator. The pipe-cap test uses a fixed trusted local helper. None of these supply real guest isolation evidence.
+
+| Check | Result |
+| --- | --- |
+| uv lock --check (offline) | Exit 0, 19 packages |
+| uv run --no-sync ruff check . and ruff format --check . | Exit 0 each |
+| uv run --no-sync pytest -q | Exit 0, 64 passed and 3 opt-in live VM tests skipped |
+| Cached mypy targeting the installed Python 3.12 interpreter | Exit 0, 17 source files |
+| Prescribed uv run commands with automatic dev sync | Exit 1 each during dependency synchronization |
+| Installed proofgate doctor | Exit 3 on this Windows host |
+| Wheel and sdist build; offline wheel installation smoke test on clean Python 3.12 | Exit 0, sample observation validated |
+
+No source commit, external push, package publication, cloud spend or privileged infrastructure change occurred. The next operational gate is the opt-in disposable-worker test documented in the worker guide. The owner deferred it. The unrun historical study cannot support efficacy or performance claims.
+
+## Benchmark and policy verification update
+
+The installed analysis command now exports repository and class breakdowns, inverse-probability-weighted acceptance estimates, unweighted Wilson intervals, paired exact McNemar tests, repository bootstrap intervals, execution-time summaries, feature coverage threshold sensitivity and repeat-prefix sensitivity. Counts of pending and excluded PRs remain separate. The annotation commands generate blinded stratified sheets, measure agreement, and compare the classifier with adjudicated intent. See [the codebook](annotation-codebook.md) for denominators, limits and commands.
+
+Policy evaluation now distinguishes pre-existing baseline failures from new contradictions and retains stable regression evidence when a different test is flaky. Tests cover inherited failures, unrelated flakes, threshold changes, sampling, annotation and paired analysis. All local verification above used synthetic evidence. No historical PR or human annotation result is represented as measured.
+
+## Jest adapter gate
+
+Controller fixtures exercised all twelve planned observations for a synthetic JavaScript bug fix using scripted guest replies. Tests cover matcher failures, runtime failures, coverage denominators, edits to existing tests and focused-test markers. The JavaScript reporter passed Node syntax checking. The two VM acceptance fixtures remain unrun. The worker builder includes both guest adapters in the initramfs overlay.
+
+## Go adapter gate
+
+The trusted profile, classifier, planner, guest supervisor, result schema and bundle builder now support single-module Go. Local fixtures checked selection from Git objects, missing infrastructure, subtest identities and package failure handling. The Linux Go toolchain and disposable guest were unavailable; neither compilation nor live test replay is verified. Generic failures do not establish an assertion transition.
+
+## Historical phase log
+
+
+P0 scaffold implemented in part. The acceptance gate remains open. The initial repository contained the specification and AGENTS.md. PROJECT_SPEC.md is a copy of the supplied specification.
+
+| Deliverable | Files |
+| --- | --- |
+| Package and CLI | pyproject.toml, src/proofgate |
+| Run contract and synthetic input | schemas/observation-v1.json, examples/observation.json |
+| Checks | tests/test_contract.py, .github/workflows/ci.yml |
+| Usage and design | README.md, docs/architecture-decision.md |
+| Post draft | docs/linkedin-post.md |
+
+## Verification
+
+| Command | Exit | Observation |
+| --- | --- | --- |
+| uv lock | 2 | Registry connection denied |
+| uv lock --offline | 1 | Available metadata insufficient for dependency resolution |
+| uv run ruff check . | 2 | Dependency resolution failed before lint |
+| uv run ruff format --check . | 2 | Dependency resolution failed before format check |
+| uv run mypy src/proofgate | 2 | Dependency resolution failed before type checking |
+| uv run pytest -q | 2 | Dependency resolution failed before tests |
+
+Supplemental checks used the cached Ruff binary and Python 3.11 with locally available packages. Ruff lint and format checks returned 0. Eight pytest cases passed (exit 0). CLI help and validation of the documented example returned 0. The separate cached mypy invocation exited 1 with an internal error. These checks leave installation and validation on the supported Python version outstanding.
+
+The push/manual CI workflow requires a resolved lockfile. It has not run. Next gate work is to resolve the lockfile with the package index available, exercise a fresh install and pass all four checks on Python 3.12+. P1 through P8 remain pending. The benchmark has zero attempts. No commits, external publication or Docker execution were performed.
+
+## Offline installation and verification update
+
+The repository now includes uv.lock. uv resolved 18 packages using the cached package index and dependency declarations read from locally cached distributions. The temporary resolver metadata was removed from the lock manifest. Standard uv lock --check --offline accepted the resulting lock (exit 0).
+
+ProofGate built and installed into a fresh Python 3.12.13 virtual environment. For this local installation, dependencies came from wheels repacked from extracted cache entries after checking each file against its wheel RECORD. This verifies the local package build and CLI entry point. A fresh registry-backed sync remains outstanding.
+
+The validator now rejects duplicate JSON object keys at every depth. Tests also check that the installed CLI emits the published schema and accepts the documented example.
+
+| Check | Exit | Observed outcome |
+| --- | --- | --- |
+| Installed proofgate --help | 0 | Both scaffold commands listed |
+| Installed proofgate validate examples/observation.json | 0 | One completed synthetic observation |
+| uv run --no-sync ruff check . | 0 | Passed |
+| uv run --no-sync ruff format --check . | 0 | Four files formatted |
+| uv run --no-sync pytest -q | 0 | Ten tests passed on Python 3.12.13 |
+| mypy with Python 3.12 target and project interpreter | 0 | Three source files checked using the Python 3.11 build of the locked checker |
+| uv run ruff check . | 1 | Offline dev dependency sync failed |
+| uv run ruff format --check . | 1 | Offline dev dependency sync failed |
+| uv run mypy src/proofgate | 1 | Offline dev dependency sync failed |
+| uv run pytest -q | 1 | Offline dev dependency sync failed |
+
+The cache lacks the Python 3.12 Windows wheel for mypy 2.4.1. The standard dev sync and CI workflow remain unverified. P1 through P8 and all historical replay work remain open.
+
+## P1 Git inventory and classification
+
+The installed classify command reads target and head commit objects from a standalone, operator-owned clone. It uses a temporary bare Git directory and compares the unique merge base with head. Reads have per-command output and time limits and a comparison deadline. It inventories both sides of renames, checks portable paths and case collisions, and rejects changed symlinks and submodules. It never checks out a target worktree.
+
+The classification profile is read from the target revision. Missing configuration selects a report profile. Its initial YAML contract covers version, mode and additional protected globs. Future replay settings require schema work. Classification uses changed paths, file modes, conservative prose checks and an optional conventional title. Mixed changes expose a conflict indicator. Classification alone cannot produce a verification verdict.
+
+Files added include src/proofgate/git.py, classifier.py, config.py, tests/test_classify.py and schemas/config-v1.json. The CLI, dependency declarations and lock, usage guide and LinkedIn draft were updated.
+
+Verification on the installed Python 3.12.13 package:
+
+| Check | Exit | Result |
+| --- | --- | --- |
+| uv lock --check (offline) | 0 | 19 packages resolved |
+| uv run --no-sync ruff check . | 0 | Passed |
+| uv run --no-sync ruff format --check . | 0 | Eight files formatted |
+| uv run --no-sync pytest -q | 0 | 33 tests passed, including actual Git add/delete/rename, diverged history, protected configuration, mixed changes, missing commits, invalid paths, symlink and docs bypass fixtures |
+| Cached mypy targeting the 3.12 environment | 0 | Six source files checked |
+| Four prescribed uv run commands with default sync | 1 each | Offline sync still lacks the Windows Python 3.12 mypy wheel |
+
+The next phase is the sandbox backend. Docker integration requires an explicitly approved disposable environment. Production replay, policy reports, GitHub integration, pilot, expansion and release remain outstanding. No target workload or Docker job ran. No workspace commits were created.
+
+## P2 sandbox backend and diagnostic command
+
+Implemented the typed backend interface and Linux Docker client in src/proofgate/sandbox, added doctor to the installed CLI, and documented the offline smoke test in docs/sandbox.md. Tests include scripted lifecycle cases, a real pipe-reader boundary test using a fixed test-owned program, and an opt-in Docker fixture under tests/fixtures/worker.
+
+The backend supplies bounded stdin to the pinned image entrypoint, without host filesystem mounts. It shares an output budget across stdout and stderr and discards stderr. It checks daemon capabilities and image volumes before container creation, records timeout, checks exit state and OOM status, and confirms job-scoped removal. A supervisor may record the UUID before creation for recovery. An ambiguous ownership query prevents removal. Disposable worker provisioning and teardown remain operator responsibilities.
+
+| Check | Exit | Outcome |
+| --- | --- | --- |
+| Installed doctor | 3 | Linux, executable and local socket prerequisites absent on this Windows controller. Daemon was never contacted |
+| uv run --no-sync ruff check . | 0 | Passed |
+| uv run --no-sync ruff format --check . | 0 | Fourteen files formatted |
+| uv run --no-sync pytest -q | 0 | 54 passed, one isolated Docker integration test skipped |
+| Cached mypy targeting the project Python 3.12 interpreter | 0 | Nine source files checked |
+| Four prescribed uv run commands with default dependency sync | 1 each | Missing offline Windows Python 3.12 mypy distribution |
+
+The P2 live exit gate remains open. No approved disposable Linux worker has been identified. Live fixture execution, resource isolation and timeout cleanup on a real Docker daemon remain unverified. The next gate action is the documented integration check on the approved worker. P3 through P8 remain outstanding. No sandbox infrastructure was enabled and no commits were created.

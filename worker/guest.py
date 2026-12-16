@@ -1,0 +1,121 @@
+"""Trusted initramfs supervisor. Runs only inside the disposable guest."""
+
+import base64
+import ctypes
+import json
+import os
+import resource
+import stat
+import subprocess
+from pathlib import Path
+
+WORK = Path("/work")
+REQUEST = Path("/sys/firmware/qemu_fw_cfg/by_name/opt/proofgate/request/raw")
+
+
+def drop_privileges() -> None:
+    max_processes = next(
+        int(x.split("=")[1])
+        for x in Path("/proc/cmdline").read_text().split()
+        if x.startswith("proofgate.pids=")
+    )
+    os.setgroups([])
+    os.setgid(65532)
+    os.setuid(65532)
+    resource.setrlimit(resource.RLIMIT_NPROC, (max_processes, max_processes))
+    resource.setrlimit(resource.RLIMIT_NOFILE, (256, 256))
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    if ctypes.CDLL(None).prctl(38, 1, 0, 0, 0) != 0:
+        raise RuntimeError("unable to restrict child privileges")
+
+
+def main() -> None:
+    request = json.loads(REQUEST.read_bytes())
+    if request["version"] != 1:
+        raise ValueError("unknown request")
+    if request.get("adapter") == "go":
+        budget = next(
+            int(x.split("=")[1])
+            for x in Path("/proc/cmdline").read_text().split()
+            if x.startswith("proofgate.workspace_mb=")
+        )
+        scratch = budget // 2
+        subprocess.run(
+            [
+                "/bin/busybox",
+                "mount",
+                "-o",
+                f"remount,size={budget - scratch}m,nosuid,nodev,noexec",
+                "tmpfs",
+                "/work",
+            ],
+            check=True,
+        )
+        Path("/work/go-tmp").mkdir()
+        subprocess.run(
+            [
+                "/bin/busybox",
+                "mount",
+                "-t",
+                "tmpfs",
+                "-o",
+                f"size={scratch}m,nosuid,nodev,mode=1777",
+                "tmpfs",
+                "/work/go-tmp",
+            ],
+            check=True,
+        )
+    root = WORK / "repo"
+    root.mkdir()
+    for name, mode, encoded in request["files"]:
+        if any(part in {"", ".", "..", ".git"} for part in name.split("/")):
+            raise ValueError("invalid path")
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as obj:
+            obj.write(base64.b64decode(encoded, validate=True))
+        path.chmod(0o755 if mode == "100755" else 0o644)
+    # Test-owned files stay in the guest, under the bounded workspace.
+    for path in [root, *root.rglob("*")]:
+        os.chown(path, 65532, 65532)
+    selected = request["selected"]
+    (WORK / "coverage-plan.json").write_text(
+        json.dumps([request["coverage"], request["candidates"]])
+    )
+    if request["candidate_only"] and not selected:
+        result = b'{"tests":[]}'
+        code = 5
+    else:
+        runner = {
+            "go": "go_runner.py",
+            "pytest": "pytest_runner.py",
+            "jest": "jest_runner.py",
+        }[request.get("adapter", "pytest")]
+        args = ["/usr/bin/python3", "-I", "/opt/proofgate/" + runner, *selected]
+        code = subprocess.run(
+            args,
+            check=False,
+            cwd=root,
+            env={
+                "PATH": "/bin:/usr/bin",
+                "HOME": "/work",
+                "TMPDIR": "/work",
+                "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+                "PYTHONDONTWRITEBYTECODE": "1",
+            },
+            preexec_fn=drop_privileges,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).returncode
+        fd = os.open("/work/outcomes.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise ValueError("invalid result")
+            result = stream.read(512 * 1024 + 1)
+        if len(result) > 512 * 1024:
+            raise ValueError("oversized result")
+    print("PROOFGATE/1", code, base64.b64encode(result).decode("ascii"), flush=True)
+
+
+if __name__ == "__main__":
+    main()

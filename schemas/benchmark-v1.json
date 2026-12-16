@@ -1,0 +1,62 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "repository": {
+      "pattern": "^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$",
+      "title": "Repository",
+      "type": "string"
+    },
+    "number": {
+      "exclusiveMinimum": 0,
+      "title": "Number",
+      "type": "integer"
+    },
+    "target": {
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+      "title": "Target",
+      "type": "string"
+    },
+    "head": {
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+      "title": "Head",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 1024,
+      "title": "Title",
+      "type": "string"
+    },
+    "stratum": {
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "title": "Stratum",
+      "type": "string"
+    },
+    "population": {
+      "exclusiveMinimum": 0,
+      "title": "Population",
+      "type": "integer"
+    },
+    "selected": {
+      "exclusiveMinimum": 0,
+      "title": "Selected",
+      "type": "integer"
+    },
+    "seed": {
+      "title": "Seed",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "repository",
+    "number",
+    "target",
+    "head",
+    "title",
+    "stratum",
+    "population",
+    "selected",
+    "seed"
+  ],
+  "title": "ManifestRow",
+  "type": "object"
+}

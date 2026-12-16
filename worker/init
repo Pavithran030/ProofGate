@@ -1,0 +1,14 @@
+#!/bin/busybox sh
+set -eu
+export PATH=/bin:/usr/bin:/usr/local/bin
+/bin/busybox mount -t proc proc /proc
+/bin/busybox mount -t sysfs sysfs /sys
+/bin/busybox mount -t devtmpfs devtmpfs /dev
+exec </dev/null >/dev/ttyS0 2>/dev/ttyS0
+size=128
+for option in $(/bin/busybox cat /proc/cmdline); do
+    case "$option" in proofgate.workspace_mb=*) size="${option#*=}";; esac
+done
+/bin/busybox mount -t tmpfs -o "size=${size}m,nosuid,nodev,noexec,mode=1777" tmpfs /work
+/usr/bin/python3 -I /opt/proofgate/guest.py
+/bin/busybox poweroff -f

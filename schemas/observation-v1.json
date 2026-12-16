@@ -1,0 +1,224 @@
+{
+  "$defs": {
+    "Outcome": {
+      "additionalProperties": false,
+      "properties": {
+        "test_id": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "title": "Test Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "PASS",
+            "ASSERTION_FAIL",
+            "IMPORT_ERROR",
+            "COLLECTION_ERROR",
+            "BUILD_ERROR",
+            "RUNTIME_ERROR",
+            "SKIP",
+            "XFAIL",
+            "XPASS",
+            "TIMEOUT",
+            "NOT_RUN",
+            "INFRA_ERROR"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "test_id",
+        "status"
+      ],
+      "title": "Outcome",
+      "type": "object"
+    },
+    "Revisions": {
+      "additionalProperties": false,
+      "properties": {
+        "target_sha": {
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+          "title": "Target Sha",
+          "type": "string"
+        },
+        "merge_base_sha": {
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+          "title": "Merge Base Sha",
+          "type": "string"
+        },
+        "head_sha": {
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+          "title": "Head Sha",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_sha",
+        "merge_base_sha",
+        "head_sha"
+      ],
+      "title": "Revisions",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "An untrusted run record, including incomplete attempts.",
+  "properties": {
+    "schema_version": {
+      "const": "1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "revisions": {
+      "$ref": "#/$defs/Revisions"
+    },
+    "cell": {
+      "enum": [
+        "BB",
+        "HH",
+        "BH",
+        "HB"
+      ],
+      "title": "Cell",
+      "type": "string"
+    },
+    "repeat_index": {
+      "minimum": 0,
+      "title": "Repeat Index",
+      "type": "integer"
+    },
+    "image_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Image Digest",
+      "type": "string"
+    },
+    "config_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Config Digest",
+      "type": "string"
+    },
+    "adapter_version": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+      "title": "Adapter Version",
+      "type": "string"
+    },
+    "trust_level": {
+      "const": "untrusted",
+      "title": "Trust Level",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "completed",
+        "infrastructure_failure",
+        "timeout"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "tests": {
+      "items": {
+        "$ref": "#/$defs/Outcome"
+      },
+      "maxItems": 10000,
+      "title": "Tests",
+      "type": "array"
+    },
+    "wall_ms": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Wall Ms"
+    },
+    "exit_code": {
+      "anyOf": [
+        {
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Exit Code"
+    },
+    "output_digest": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Output Digest"
+    },
+    "coverage": {
+      "anyOf": [
+        {
+          "patternProperties": {
+            "^[^\\x00-\\x1f\\x7f]+$": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "propertyNames": {
+            "maxLength": 1024,
+            "minLength": 1
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Coverage"
+    }
+  },
+  "required": [
+    "schema_version",
+    "revisions",
+    "cell",
+    "repeat_index",
+    "image_digest",
+    "config_digest",
+    "adapter_version",
+    "trust_level",
+    "state",
+    "tests"
+  ],
+  "title": "Observation",
+  "type": "object"
+}
