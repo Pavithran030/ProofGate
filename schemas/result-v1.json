@@ -313,8 +313,11 @@
       "type": "integer"
     },
     "tool_version": {
-      "const": "0.1.0.dev0",
-      "default": "0.1.0.dev0",
+      "default": "0.1.0a1",
+      "enum": [
+        "0.1.0.dev0",
+        "0.1.0a1"
+      ],
       "title": "Tool Version",
       "type": "string"
     },

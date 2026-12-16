@@ -28,7 +28,7 @@ class Results(Record):
 class Report(Record):
     adapter: Literal["pytest", "jest", "go"] = "pytest"
     schema_version: Literal[1] = 1
-    tool_version: Literal["0.1.0.dev0"] = "0.1.0.dev0"
+    tool_version: Literal["0.1.0.dev0", "0.1.0a1"] = "0.1.0a1"
     trust_level: Literal["untrusted"] = "untrusted"
     revisions: Revisions
     config_digest: Digest

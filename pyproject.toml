@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "proofgate"
-version = "0.1.0.dev0"
+version = "0.1.0a1"
 description = "Versioned evidence contracts for pull request verification"
 requires-python = ">=3.12"
 dependencies = ["pydantic>=2.10,<3", "PyYAML>=6,<7"]

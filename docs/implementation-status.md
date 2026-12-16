@@ -1,5 +1,11 @@
 # Implementation status
 
+## Alpha release automation
+
+P8 preview packaging uses Python version `0.1.0a1` in the package and lockfile. The report writer uses this version and the updated report model and schema accept earlier `0.1.0.dev0` reports. Pushing the tag `v0.1.0-alpha.1` triggers the GitHub release workflow. A read-only job checks the tagged source, builds distributions, installs the wheel in a clean environment and generates SHA-256 checksums. A separate job publishes the artifacts to a GitHub prerelease once those steps succeed.
+
+Local lock validation, lint, formatting, package build and the installed wheel example check exited 0. Pytest exited 0 with 64 passes and three live VM skips. Local mypy and clean-environment installation each exited 1 during offline dependency resolution. The release workflow requires both checks on GitHub. The first hosted workflow run is pending the owner's tag push.
+
 ## Local planning and reporting update
 
 The CLI and verification module now share replay preparation. `verify --dry-run` reads the trusted profile and immutable Git revisions, then emits a versioned plan without opening a worker bundle. Markdown reports show all three revisions, both policy decisions and reviewer actions, integrity flags, candidate paths, and a run table. The README includes the planning command. The verification fixtures cover documentation-only plans, source-change plans, and a missing worker bundle.
