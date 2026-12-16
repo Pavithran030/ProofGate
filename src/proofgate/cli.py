@@ -12,7 +12,7 @@ from proofgate.config import load_profile
 from proofgate.git import InventoryError, open_objects
 from proofgate.models import Observation
 from proofgate.sandbox.qemu import local_prerequisites
-from proofgate.verification import Report, atomic_write, markdown, verify
+from proofgate.verification import Report, atomic_write, markdown, prepare, verify
 
 MAX_BYTES = 1_048_576
 
@@ -57,7 +57,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     verify_cmd.add_argument(
         "--worker", type=Path, help="operator-owned QEMU bundle directory"
     )
-    verify_cmd.add_argument("--output", required=True, type=Path)
+    verify_cmd.add_argument("--output", type=Path)
+    verify_cmd.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the replay plan without starting a worker",
+    )
     verify_cmd.add_argument(
         "--config", type=Path, help="explicitly trusted external profile"
     )
@@ -76,6 +81,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             parser.exit(3, "benchmark input, campaign or output unavailable\n")
     if args.command == "verify":
         try:
+            if args.dry_run:
+                replay, _ = prepare(
+                    args.repo, args.base, args.head, args.title, config=args.config
+                )
+                payload = replay.model_dump_json(indent=2)
+                if args.output is None:
+                    print(payload)
+                else:
+                    atomic_write(args.output, (payload + "\n").encode())
+                return 3 if "SNAPSHOT_UNAVAILABLE" in replay.integrity_flags else 0
+            if args.output is None:
+                parser.error("verify requires --output unless --dry-run is used")
             report = verify(
                 args.repo,
                 args.base,

@@ -157,6 +157,29 @@ def test_verify_and_report(
     fixture_git(tmp_path, "init", "--template=")
     base = revision(tmp_path, {})
     head = revision(tmp_path, {path: ("100644", "Hello")}, base)
+    assert (
+        main(
+            [
+                "verify",
+                "--dry-run",
+                "--repo",
+                str(tmp_path),
+                "--base",
+                base,
+                "--head",
+                head,
+                "--title",
+                "fix: issue",
+                "--worker",
+                str(tmp_path / "missing"),
+            ]
+        )
+        == 0
+    )
+    preview = json.loads(capsys.readouterr().out)
+    assert preview["cells"] == ([] if path == "README.md" else ["BB", "HH", "HB"])
+    assert preview["revisions"]["head_sha"] == head
+    assert "class_aware" not in preview
     output = tmp_path / "result.json"
     assert (
         main(

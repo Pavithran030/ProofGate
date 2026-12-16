@@ -1,5 +1,11 @@
 # Implementation status
 
+## Local planning and reporting update
+
+The CLI and verification module now share replay preparation. `verify --dry-run` reads the trusted profile and immutable Git revisions, then emits a versioned plan without opening a worker bundle. Markdown reports show all three revisions, both policy decisions and reviewer actions, integrity flags, candidate paths, and a run table. The README includes the planning command. The verification fixtures cover documentation-only plans, source-change plans, and a missing worker bundle.
+
+After reinstalling the local package, Ruff lint and formatting each exited 0 using the installed environment. Pytest exited 0 with 64 passes and three live VM skips. The wheel and source distribution build exited 0. The prescribed mypy command exited 1 during offline dependency sync, before type checking. Worker integration remains deferred at the owner's request.
+
 ## Current Docker-free build
 
 The Python report-only controller is usable locally. Live workload isolation and production readiness remain unverified. The owner requested that infrastructure-dependent testing be skipped. No Docker runtime, Dockerfile or Docker-dependent test remains in the active implementation. The original specification and the historical phase log below retain the earlier design.

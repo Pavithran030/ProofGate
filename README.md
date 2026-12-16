@@ -16,9 +16,12 @@ The example is synthetic. Expected output is `Valid observation (completed, 1 te
 
 ```sh
 uv run --no-sync proofgate classify --repo /path/to/clone --base TARGET_SHA --head HEAD_SHA --title "fix: handle empty input"
+uv run --no-sync proofgate verify --dry-run --repo /path/to/clone --base TARGET_SHA --head HEAD_SHA --title "fix: handle empty input"
 uv run --no-sync proofgate verify --repo /path/to/clone --base TARGET_SHA --head HEAD_SHA --title "fix: handle empty input" --output result.json
 uv run --no-sync proofgate report result.json --format markdown
 ```
+
+The dry run prints the resolved revisions, adapter, candidate paths, integrity flags, replay cells and repeat count as JSON. Add `--output plan.json` to save the plan. Planning reads Git objects locally and requires no worker. A verdict is produced by the subsequent verification step.
 
 Supply full commit IDs from a standalone, operator-owned clone. `--base` is the target commit recorded for the PR. Local changes in the working tree do not enter the comparison. Without a worker, eligible documentation changes can be exempted and unknown changes can be referred to review. A source change requiring execution produces an inconclusive JSON report and exit 3.
 

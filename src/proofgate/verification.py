@@ -115,15 +115,26 @@ def observe(
         return params
 
 
-def verify(
+class ReplayPlan(Record):
+    schema_version: Literal[1] = 1
+    revisions: Revisions
+    config_digest: Digest
+    adapter: Literal["pytest", "jest", "go"]
+    classification: Classification
+    candidates: tuple[str, ...]
+    integrity_flags: tuple[str, ...]
+    cells: tuple[Literal["BB", "HH", "HB", "BH"], ...]
+    required_repeats: Literal[3] = 3
+
+
+def prepare(
     repo: Path,
     target: str,
     head: str,
     title: str,
-    bundle: Path | None,
     *,
     config: Path | None = None,
-) -> Report:
+) -> tuple[ReplayPlan, dict[str, bytes]]:
     with open_objects(repo, target) as reader:
         revisions, changes = reader.inventory(target, head)
         if config is None:
@@ -139,7 +150,6 @@ def verify(
         flags: tuple[str, ...] = (
             ("PROTECTED_PATH",) if classification.protected_paths else ()
         )
-        operational = False
         if classification.kind not in {"DOCS", "UNKNOWN", "MIXED"}:
             try:
                 cache: dict[str, bytes] = {}
@@ -166,7 +176,34 @@ def verify(
                 flags += integrity
             except InventoryError:
                 flags += ("SNAPSHOT_UNAVAILABLE",)
-                operational = True
+    cells: tuple[Literal["BB", "HH", "HB", "BH"], ...] = ("BB", "HH", "HB", "BH")
+    return ReplayPlan(
+        revisions=revisions,
+        config_digest=digest,
+        adapter=profile.adapter,
+        classification=classification,
+        candidates=candidates,
+        integrity_flags=flags,
+        cells=tuple(
+            cell for cell in cells if cell in requests and (cell != "BH" or candidates)
+        ),
+    ), requests
+
+
+def verify(
+    repo: Path,
+    target: str,
+    head: str,
+    title: str,
+    bundle: Path | None,
+    *,
+    config: Path | None = None,
+) -> Report:
+    replay, requests = prepare(repo, target, head, title, config=config)
+    revisions, digest = replay.revisions, replay.config_digest
+    classification, candidates = replay.classification, replay.candidates
+    flags = replay.integrity_flags
+    operational = "SNAPSHOT_UNAVAILABLE" in flags
     backend: QemuBackend | None = None
     worker = None
     if requests and bundle:
@@ -176,16 +213,14 @@ def verify(
             + hashlib.sha256(backend.profile.model_dump_json().encode()).hexdigest()
         )
     observations = []
-    cells: tuple[Literal["BB", "HH", "HB", "BH"], ...] = ("BB", "HH", "HB", "BH")
+    cells = replay.cells
     deadline = monotonic() + 1800
     if requests and backend is None:
         operational = True
         flags += ("WORKER_UNAVAILABLE",)
     if backend is not None and worker is not None:
-        for repeat in range(3):
+        for repeat in range(replay.required_repeats):
             for cell in cells if repeat % 2 == 0 else cells[::-1]:
-                if cell == "BH" and not candidates:
-                    continue
                 if monotonic() + backend.profile.timeout_seconds > deadline:
                     flags += ("BUDGET_EXHAUSTED",)
                     operational = True
@@ -200,7 +235,7 @@ def verify(
                     digest,
                     worker,
                     round((monotonic() - started) * 1000),
-                    profile.adapter,
+                    replay.adapter,
                 )
                 observations.append(obs)
                 if obs.state != "completed":
@@ -214,16 +249,16 @@ def verify(
             if operational:
                 break
     runs = tuple(observations)
-    args = (classification.kind, candidates, flags, runs, 3)
+    args = (classification.kind, candidates, flags, runs, replay.required_repeats)
     return Report(
-        adapter=profile.adapter,
+        adapter=replay.adapter,
         revisions=revisions,
         config_digest=digest,
         worker_digest=worker,
         classification=classification,
         candidates=candidates,
         integrity_flags=flags,
-        required_repeats=3,
+        required_repeats=replay.required_repeats,
         operational_error=operational,
         runs=runs,
         class_aware=evaluate(*args),
@@ -232,34 +267,53 @@ def verify(
 
 
 def markdown(report: Report) -> str:
-    import html
-    import re
-
-    def escape(text: str) -> str:
-        return re.sub(
-            r"([^a-zA-Z0-9 .,])", lambda m: f"&#{ord(m[1])};", html.escape(text)
-        )
+    def escape(value: str) -> str:
+        # Only emit literal ASCII prose characters in untrusted table cells.
+        clipped = value[:200]
+        return "".join(
+            ch if ch.isascii() and (ch.isalnum() or ch in " .,") else f"&#{ord(ch)};"
+            for ch in clipped
+        ) + ("..." if len(value) > len(clipped) else "")
 
     rows = [
         "# ProofGate verification",
         "",
-        "Report-only Â· untrusted execution evidence",
+        "Report-only assessment using untrusted execution evidence.",
         "",
-        f"Head commit \u0060{report.revisions.head_sha}\u0060",
+        f"Target commit `{report.revisions.target_sha}`  ",
+        f"Merge base `{report.revisions.merge_base_sha}`  ",
+        f"Head commit `{report.revisions.head_sha}`",
         "",
-        "| Policy | Verdict | Reason |",
-        "| --- | --- | --- |",
+        f"Change class {escape(report.classification.kind)} ({report.adapter} adapter).",
+        "",
+        "| Policy | Verdict | Reason | Reviewer action |",
+        "| --- | --- | --- | --- |",
     ]
     for policy, decision in (
         ("Class-aware", report.class_aware),
         ("Strict", report.strict),
     ):
-        rows.append(f"| {policy} | {decision.verdict} | {escape(decision.reason)} |")
-    rows += [
-        "",
-        escape(report.class_aware.remediation),
-        "",
-        f"Recorded {len(report.runs)} run observations.",
-        "",
-    ]
-    return "\n".join(rows)
+        rows.append(
+            f"| {policy} | {decision.verdict} | {escape(decision.reason)} "
+            f"| {escape(decision.remediation)} |"
+        )
+    for label, values in (
+        ("Integrity flags", report.integrity_flags),
+        ("Candidate test paths", report.candidates),
+    ):
+        if values:
+            rows.extend(["", f"**{label} ({len(values)})**", ""])
+            rows.extend(f"- {escape(value)}" for value in values[:20])
+            if len(values) > 20:
+                rows.append(f"- {len(values) - 20} more in the JSON report.")
+    rows.extend(["", f"Recorded {len(report.runs)} run observations."])
+    if report.runs:
+        rows.extend(
+            ["", "| Cell | Repeat | State | Tests |", "| --- | --- | --- | --- |"]
+        )
+        for run in report.runs[:12]:
+            rows.append(
+                f"| {run.cell} | {run.repeat_index + 1} | {run.state} | {len(run.tests)} |"
+            )
+        rows.extend(["", "The JSON report contains individual test IDs and outcomes."])
+    return "\n".join([*rows, ""])
