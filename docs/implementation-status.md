@@ -1,5 +1,23 @@
 # Implementation status
 
+## Evidence Integrity Engine development gate
+
+The two final plans put the Python/pytest evidence path and live isolation validation first. This change implements their pytest collection taxonomy using the existing observation schema. The guest recorder in `worker/pytest_runner.py` emits module-level import and collection outcomes and omits coverage for interrupted collection. The controller in `verification.py` accepts pytest exit 2 only with a nonempty, collection-only result and no coverage. Older bundles that emit no structured diagnosis still report an operational error. Rebuild the bundle to pick up the new runner. The pure policy in `policy.py` treats a candidate that cannot collect on the merge base as inconclusive and preserves precedence for independently observed stable contradictions. `models.py` shares the collection status set, and `tests/test_pytest_collection.py` covers the runner hook with test-owned fixtures, both policies and malformed result records.
+
+| Check | Outcome |
+| --- | --- |
+| `uv run ruff check .` | Exit 0 |
+| `uv run ruff format --check .` | Exit 0, 31 files formatted |
+| `uv run mypy src/proofgate` | Exit 0, 17 source files checked |
+| `uv run pytest -q` | Exit 1 before collection, Windows uv launcher could not canonicalize the script path |
+| `.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider` | Exit 0, 74 passed and three live VM tests skipped |
+
+The prescribed checks initially hit a sandbox cache access error. The recorded Ruff and mypy passes used the existing project cache with offline uv and approved access.
+
+The earliest open release gate is live VM isolation and evidence integrity. This Windows checkout has no approved disposable Linux/KVM worker. Guest output remains advisory, and the runner shares an interpreter with contributor code. The new taxonomy improves diagnostics without authenticating those results. A disposable worker and reviewed boot artifacts are needed for real VM replay and isolation checks. An independently trusted evidence path and a live disposable GitHub fork test remain release gates. Current-target integration, authorized breaking-change semantics, replay compatibility measurement and the historical pilot remain open.
+
+The final plans propose optimization, HTML reports, MCP, dashboards, hosting and distribution in later milestones. Those proposals follow the evidence gate. The existing MVP defaults to advisory reporting and excludes a dashboard and SaaS. The specification also defines a completed pass/pass bug-fix comparison as `CONTRADICTED` with `NO_DISTINGUISHING_TEST`; the development plan's weak-test example calls it `NO_EVIDENCE`. This change preserves the existing specification and distinguishes pass/pass from a missing candidate.
+
 ## Alpha release automation
 
 P8 preview packaging uses Python version `0.1.0a1` in the package and lockfile. The report writer uses this version and the updated report model and schema accept earlier `0.1.0.dev0` reports. Pushing the tag `v0.1.0-alpha.1` triggers the GitHub release workflow. A read-only job checks the tagged source, builds distributions, installs the wheel in a clean environment and generates SHA-256 checksums. A separate job publishes the artifacts to a GitHub prerelease once those steps succeed.

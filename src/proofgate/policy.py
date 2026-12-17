@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from proofgate.models import Observation, Record
+from proofgate.models import COLLECTION_FAILURES, Observation, Record
 
 
 class Decision(Record):
@@ -53,12 +53,21 @@ def evaluate(
     tables: dict[str, dict[str, str]] = {}
     uncertain = False
     flaky = False
+    failed_collection_cells: list[str] = []
     selectors = set(candidates)
     needs_candidate = strict or kind in {"BUGFIX", "FEATURE", "TEST_ONLY"}
     for cell in ("BB", "HH", "HB", "BH"):
         if cell == "BH" and (not candidates or not needs_candidate):
             continue
         items = [r for r in runs if r.cell == cell]
+        if any(
+            t.status in COLLECTION_FAILURES
+            for r in items
+            if r.state == "completed"
+            for t in r.tests
+        ):
+            failed_collection_cells.append(cell)
+            continue
         if (
             len(items) != repeats
             or {r.repeat_index for r in items} != set(range(repeats))
@@ -97,6 +106,18 @@ def evaluate(
             "CONTRADICTED",
             "HEAD_ASSERTION_FAILED",
             "Investigate the failing head test.",
+        )
+    if failed_collection_cells:
+        if failed_collection_cells == ["BH"]:
+            return decide(
+                "INCONCLUSIVE",
+                "CANDIDATE_COLLECTION_FAILED_ON_BASE",
+                "Check whether the candidate tests can be collected with the base code and fixtures.",
+            )
+        return decide(
+            "INCONCLUSIVE",
+            "TEST_COLLECTION_FAILED",
+            "Review import and collection failures in the recorded observations.",
         )
     if uncertain or flags:
         return decide(

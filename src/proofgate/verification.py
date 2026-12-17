@@ -12,7 +12,14 @@ from pydantic import Field, ValidationError
 from proofgate.classifier import Classification, classify
 from proofgate.config import load_profile, parse_profile
 from proofgate.git import InventoryError, open_objects
-from proofgate.models import Digest, Observation, Outcome, Record, Revisions
+from proofgate.models import (
+    COLLECTION_FAILURES,
+    Digest,
+    Observation,
+    Outcome,
+    Record,
+    Revisions,
+)
 from proofgate.policy import Decision, evaluate
 from proofgate.replay import changed_lines, plan, snapshot, test_file
 from proofgate.sandbox.base import RawRun
@@ -83,13 +90,25 @@ def observe(
         if raw.state == "completed"
         else None,
     )
-    if raw.state != "completed" or raw.exit_code not in (0, 1, 5):
+    if raw.state != "completed" or raw.exit_code not in (0, 1, 2, 5):
         return params
     try:
         parsed = Results.model_validate_json(raw.output)
         if parsed.adapter != adapter:
             return params
         tests = parsed.tests
+        if raw.exit_code == 2:
+            if (
+                adapter != "pytest"
+                or not tests
+                or parsed.coverage is not None
+                or any(t.status not in COLLECTION_FAILURES for t in tests)
+            ):
+                return params
+        elif adapter == "pytest" and any(
+            t.status in COLLECTION_FAILURES for t in tests
+        ):
+            return params
         failure = any(
             t.status
             in {
@@ -101,7 +120,9 @@ def observe(
             }
             for t in tests
         )
-        if (raw.exit_code == 5) != (not tests) or (raw.exit_code == 1) != failure:
+        if raw.exit_code != 2 and (
+            (raw.exit_code == 5) != (not tests) or (raw.exit_code == 1) != failure
+        ):
             return params
         return Observation.model_validate(
             {

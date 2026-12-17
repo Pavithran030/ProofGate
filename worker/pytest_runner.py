@@ -13,6 +13,17 @@ class Recorder:
         self.outcomes: dict[str, str] = {}
         self.collector = collector
 
+    def pytest_exception_interact(self, node, call, report):
+        if not isinstance(report, pytest.CollectReport) or not report.failed:
+            return
+        error = call.excinfo.value
+        is_import_error = isinstance(error, ImportError) or isinstance(
+            error.__cause__, ImportError
+        )
+        self.outcomes[report.nodeid or "."] = (
+            "IMPORT_ERROR" if is_import_error else "COLLECTION_ERROR"
+        )
+
     @pytest.hookimpl(hookwrapper=True)
     def pytest_runtest_protocol(self, item, nextitem):
         if self.collector:
@@ -61,6 +72,7 @@ if __name__ == "__main__":
     coverage_map = None
     if collector:
         collector.stop()
+    if collector and code != pytest.ExitCode.INTERRUPTED:
         coverage_map = {}
         data = collector.get_data()
         data.set_query_contexts(

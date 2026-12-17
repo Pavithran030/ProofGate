@@ -42,6 +42,8 @@ Supply full commit IDs from a standalone, operator-owned clone. `--base` is the 
 
 `VERIFIED` means the recorded observations satisfy the named policy. `CONTRADICTED` identifies conflicting evidence, `NO_EVIDENCE` identifies a known gap, `INCONCLUSIVE` calls for further investigation, and `EXEMPT` records a policy exemption. Guest-generated evidence is advisory. Exit 0 means reporting completed, exit 2 identifies malformed input or configuration, and exit 3 identifies an operational failure. An unavailable Git comparison can prevent a report from being created.
 
+If pytest cannot collect candidate tests on the merge base, look for `CANDIDATE_COLLECTION_FAILED_ON_BASE` and the module-level `IMPORT_ERROR` or `COLLECTION_ERROR` in the JSON report. Rebuild older VM bundles to collect these diagnostics.
+
 ## Configure the trusted target
 
 ```yaml
