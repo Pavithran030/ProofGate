@@ -16,9 +16,9 @@ class Recorder:
     def pytest_exception_interact(self, node, call, report):
         if not isinstance(report, pytest.CollectReport) or not report.failed:
             return
-        error = call.excinfo.value
+        error = call.excinfo.value if call.excinfo else None
         is_import_error = isinstance(error, ImportError) or isinstance(
-            error.__cause__, ImportError
+            getattr(error, "__cause__", None), ImportError
         )
         self.outcomes[report.nodeid or "."] = (
             "IMPORT_ERROR" if is_import_error else "COLLECTION_ERROR"
@@ -73,19 +73,23 @@ if __name__ == "__main__":
     if collector:
         collector.stop()
     if collector and code != pytest.ExitCode.INTERRUPTED:
-        coverage_map = {}
-        data = collector.get_data()
-        data.set_query_contexts(
-            ["^" + re.escape(p) + r"(?:$|::|\[)" for p in candidates]
-        )
-        for path, changed in lines.items():
-            _, statements, excluded, _, _ = collector.analysis2(path)
-            executable = (set(statements) - set(excluded)) & set(changed)
-            covered = executable & set(data.lines(str(Path(path).resolve())) or ())
-            coverage_map[path] = [sorted(executable), sorted(covered)]
+        try:
+            coverage_map = {}
+            data = collector.get_data()
+            data.set_query_contexts(
+                ["^" + re.escape(p) + r"(?:$|::|\[)" for p in candidates]
+            )
+            for path, changed in lines.items():
+                _, statements, excluded, _, _ = collector.analysis2(path)
+                executable = (set(statements) - set(excluded)) & set(changed)
+                covered = executable & set(data.lines(str(Path(path).resolve())) or ())
+                coverage_map[path] = [sorted(executable), sorted(covered)]
+        except coverage.CoverageException:
+            coverage_map = None
     Path("/work/outcomes.json").write_text(
         json.dumps(
             {
+                "adapter": "pytest",
                 "coverage": coverage_map,
                 "tests": [
                     {"test_id": t, "status": s}

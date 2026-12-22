@@ -1,7 +1,7 @@
-name: Publish ProofGate alpha
+name: Release ProofGate
 on:
   push:
-    tags: ['v0.1.0-alpha.1']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
 
 permissions:
   contents: read
@@ -16,20 +16,41 @@ jobs:
           persist-credentials: false
       - run: python3 -m pip install uv==0.11.8
       - run: uv sync --locked --python 3.12
+      - name: Verify tag matches package version
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          uv run --locked python -c "
+          import os, tomllib
+          from pathlib import Path
+          from packaging.version import Version
+          tag = os.environ['TAG_NAME'].removeprefix('v')
+          pkg = tomllib.loads(Path('pyproject.toml').read_text())['project']['version']
+          assert Version(tag) == Version(pkg), f'tag {tag} != pyproject {pkg}'
+          print(f'Verified tag {tag} == package {pkg}')
+          "
       - name: Check tagged source
         run: |
           uv run --locked ruff check .
           uv run --locked ruff format --check .
           uv run --locked mypy src/proofgate
           uv run --locked pytest -q
-      - name: Build and smoke-test the wheel in a fresh environment
+          uv run --locked python -m py_compile worker/*.py
+          sh -n worker/init
+      - name: Build and smoke-test distributions in a fresh environment
         run: |
           uv build
+          shopt -s nullglob
+          whls=(dist/*.whl)
+          sdists=(dist/*.tar.gz)
+          test "${#whls[@]}" -eq 1
+          test "${#sdists[@]}" -eq 1
           uv venv --python 3.12 "$RUNNER_TEMP/smoke"
-          uv pip install --python "$RUNNER_TEMP/smoke/bin/python" dist/proofgate-0.1.0a1-py3-none-any.whl
+          uv pip install --python "$RUNNER_TEMP/smoke/bin/python" "${whls[0]}"
           "$RUNNER_TEMP/smoke/bin/proofgate" validate examples/observation.json
+          "$RUNNER_TEMP/smoke/bin/python" -c "from importlib.resources import files; assert (files('proofgate') / 'worker' / 'build_bundle.py').is_file(); assert (files('proofgate') / 'schemas' / 'result-v1.json').is_file()"
           cd dist
-          sha256sum proofgate-0.1.0a1-py3-none-any.whl proofgate-0.1.0a1.tar.gz > SHA256SUMS
+          sha256sum -- *.whl *.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: distributions
@@ -47,12 +68,61 @@ jobs:
         with:
           name: distributions
           path: dist
-      - name: Publish GitHub prerelease
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
         working-directory: dist
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
-            --title "ProofGate $GITHUB_REF_NAME" \
-            --notes "First preview of the report-only ProofGate CLI for classifying changes, planning replay, and reviewing evidence. Live QEMU replay and GitHub PR integration remain experimental." \
-            proofgate-0.1.0a1-py3-none-any.whl proofgate-0.1.0a1.tar.gz SHA256SUMS
+          shopt -s nullglob
+          whls=(*.whl)
+          sdists=(*.tar.gz)
+          test "${#whls[@]}" -eq 1
+          test "${#sdists[@]}" -eq 1
+          flags=()
+          if [[ "$TAG_NAME" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$TAG_NAME" --repo "$REPO" --verify-tag "${flags[@]}" \
+            --title "ProofGate $TAG_NAME" \
+            --notes "Report-only ProofGate CLI (Python/pytest beta scope; jest and go adapters experimental). Guest evidence is untrusted and live QEMU/KVM isolation validation remains an operator release gate. See CHANGELOG.md and SECURITY.md." \
+            "${whls[0]}" "${sdists[0]}" SHA256SUMS
+
+  publish-testpypi:
+    if: vars.ENABLE_PYPI_PUBLISH == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/proofgate
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: distributions
+          path: dist
+      - name: Publish to TestPyPI via Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@ed0c53931b1dc9bd32cbe73a98c7f6766f8a527e # v1.13.0
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  publish-pypi:
+    if: vars.ENABLE_PYPI_PUBLISH == 'true' && !contains(github.ref_name, '-')
+    needs: [build, publish-testpypi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: pypi
+      url: https://pypi.org/p/proofgate
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: distributions
+          path: dist
+      - name: Publish to PyPI via Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@ed0c53931b1dc9bd32cbe73a98c7f6766f8a527e # v1.13.0

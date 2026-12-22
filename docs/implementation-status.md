@@ -1,5 +1,57 @@
 # Implementation status
 
+## v0.1.0 Phase A release preparation (local branch `release/v0.1.0-prep`)
+
+Prepared Python/`pytest`-only beta release metadata, packaging, governance docs, CI/release workflows, and surgical bug fixes on local branch `release/v0.1.0-prep` without pushing, tagging, installing QEMU, or publishing. The `jest` and `go` adapters are explicitly labeled **experimental**.
+
+Files added or updated:
+- Governance: `LICENSE` (canonical Apache-2.0 copied from `/usr/share/common-licenses/Apache-2.0`), `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `README.md`.
+- Packaging and version: `pyproject.toml` (version `0.1.0`, PEP 621/639 metadata without deprecated `License ::` classifier, wheel `force-include` for `proofgate/worker` and `proofgate/schemas`, sdist exclusions for `/final_plan`, `/docs/linkedin-post.md`, `/ProofGate-Codex-Development-Specification.md`), `uv.lock`, `src/proofgate/verification.py` (`tool_version` accepts `0.1.0.dev0`, `0.1.0a1`, `0.1.0`), `schemas/result-v1.json`.
+- Fixes: `action.yml` guards `proofgate report` on a non-empty output file to preserve early `verify` exit codes; `src/proofgate/bench.py` and `schemas/benchmark-v1.json` align `Candidate.repository` with `metadata.collect` (allowing dots while rejecting `.` and `..` segments); `worker/guest.py` includes `"adapter"` in empty `candidate_only` replies, uses `WORK / "go-tmp"`, and enforces `st_nlink == 1` on `/work/outcomes.json`; `worker/pytest_runner.py` explicitly emits `"adapter": "pytest"`, guards `call.excinfo`, and falls back to `coverage: null` on `CoverageException`; `worker/init` cleanly powers off if `guest.py` fails.
+- Automation and tests: `.github/workflows/ci.yml` (Python 3.12/3.13 matrix, worker syntax, wheel bundle check), `.github/workflows/release.yml` (tag/version parity, dynamic artifact names, automatic prerelease flag, opt-in TestPyPI/PyPI Trusted Publishing gated on `ENABLE_PYPI_PUBLISH == 'true'`), `tests/test_release_prep.py`.
+
+| Check (Kali Linux x86-64, Python 3.14.8, `uv 0.13.15`) | Outcome |
+| --- | --- |
+| `uv lock --check --offline` | Exit 0, 19 packages |
+| `uv run --no-sync ruff check .` | Exit 0 |
+| `uv run --no-sync ruff format --check .` | Exit 0, 32 files formatted |
+| `uv run --no-sync mypy src/proofgate` | Exit 0, 17 source files clean |
+| `uv run --no-sync pytest -q` | Exit 0, 88 passed, 3 live VM tests skipped |
+| `py_compile worker/*.py` and `sh -n worker/init` | Exit 0 (`node` and `go` not installed) |
+| `uv build --offline` | Exit 0, wheel bundles `proofgate/worker/*`, `proofgate/schemas/*`, and `licenses/LICENSE`; sdist excludes internal drafts |
+| `uv run --no-sync proofgate doctor` | Exit 3 (`linux: true`, `unprivileged_user: true`, `kvm: true`, `qemu_x86_64: false`) |
+| `uv pip install --offline` in fresh venv | Exit 1 (`pydantic` metadata unavailable offline) |
+
+### Live QEMU/KVM PoC validation (2026-12-22, same Kali Linux host after QEMU 11.1.4 install)
+
+Installed `qemu-system-x86` (`11.1.4`, Debian `1:11.1.4+ds-1`). Confirmed `proofgate doctor` exited `0` (`linux`, `unprivileged_user`, `qemu_x86_64`, `kvm` all `true`) and QEMU supports both `-sandbox on,...` and `-run-with exit-with-parent=on`.
+
+Host Kali kernels (`6.18.12`, `6.19.11`, `7.1.5`) compile `CONFIG_FW_CFG_SYSFS=m` as a module. Added a minimal 3-line pre-execution fallback in `worker/init` that loads `/lib/modules/qemu_fw_cfg.ko` if `/sys/firmware/qemu_fw_cfg` is absent (documented in `docs/sandbox.md`). Assembled a credential-free scratch bundle (`80.1 MiB` uncompressed `base.cpio` from local `busybox`, `python3.14`, system `pytest`, Kali-signed `qemu_fw_cfg.ko`, plus `coverage==7.18.0`; no `/home` or credentials) with host kernel `/boot/vmlinuz-7.1.5+kali-amd64` (`kernel_sha256: 83de73a4...`, `initramfs_sha256: 6a195ebb...`).
+
+| Live check | Exit | Wall time | Runs | Result |
+| --- | --- | --- | --- | --- |
+| `tests/test_live_replay.py -k pytest` | 0 | 16.53s | 12 | `1 passed` (all `BH` runs `ASSERTION_FAIL`, `VERIFIED`) |
+| `good_fix` | 0 | 16.60s | 12 | `VERIFIED / POLICY_SATISFIED` (both policies) |
+| `weak_fix` | 0 | 18.15s | 12 | `CONTRADICTED / NO_DISTINGUISHING_TEST` (both policies) |
+| `hidden_regression` (deleted `test_orig.py`) | 0 | 16.51s | 12 | `CONTRADICTED / ORIGINAL_TEST_REGRESSION` (`TEST_FILE_REMOVED`) |
+| `feat_import_error` | 0 | 16.71s | 12 | `INCONCLUSIVE / CANDIDATE_COLLECTION_FAILED_ON_BASE` |
+| `feat_cov_100` (3/4 executable lines = 75%) | 0 | 16.54s | 12 | Class-aware `VERIFIED / POLICY_SATISFIED`; strict `INCONCLUSIVE / WEAK_BASE_OUTCOME` |
+| `feat_cov_50` (2/9 executable lines = 22.2%) | 0 | 16.73s | 12 | Class-aware `NO_EVIDENCE / INSUFFICIENT_DIFF_COVERAGE`; strict `INCONCLUSIVE / WEAK_BASE_OUTCOME` |
+| `docs_only` | 0 | 0.19s | 0 | `EXEMPT / DOCS_ONLY` |
+| `protected_config_tamper` | 0 | 0.18s | 0 | `INCONCLUSIVE / MANUAL_CLASSIFICATION` (`PROTECTED_PATH`) |
+| `sec_isolation_and_flood` (`uid/gid 65532`, `NoNewPrivs=1`, no dummy host secret, no `/etc/shadow`, offline socket denied, `5 MiB` stdout flood) | 0 | 16.24s | 12 | All isolation assertions passed inside both `BH` and `HH` guests |
+| `sec_timeout_kill` (`timeout_seconds: 5`, `sleep(60)`) | 3 | 6.72s | 2 | `INCONCLUSIVE / execution_deadline`; `pgrep qemu-system-x86_64` empty |
+| `sec_tampered_bundle` (1-byte flip in `initramfs`) | 3 | 0.27s | 1 | `INCONCLUSIVE / invalid_artifact_or_result` before QEMU launch |
+| `zero_tests_collected` (no `tests/` directory) | 3 | 1.34s | 1 | **Finding:** `INCONCLUSIVE / INVALID_TEST_RESULTS` (`pytest` exits `4` when `tests/` is absent) |
+
+Remaining open gates before unrestricted production use: dedicated unprivileged worker account (current PoC ran as local user `redhat` on synthetic fixtures only), custom minimal kernel with `CONFIG_NET` disabled (recommended hardening), hardlink/fork-bomb/OOM live tests, `jest`/`go` live VM parity, online Python `3.12`/`3.13` CI run, disposable GitHub fork PR test, historical PR pilot, PyPI name verification, and explicit owner approval to push/tag/publish.
+
+Decisions: Apache-2.0 license, Python-only `v0.1.0` beta scope, wheel bundling for `worker/` and `schemas/`, GitHub Releases active now with TestPyPI/PyPI Trusted Publishing opt-in, no push/tag/QEMU install yet.
+
+Remaining gates before production use: live QEMU/KVM bundle assembly and acceptance tests, adversarial security matrix (`PROJECT_SPEC.md` §11.3), clean online Python 3.12/3.13 CI runs, disposable GitHub fork PR workflow test, historical PR pilot, PyPI package name verification, and explicit owner approval to push/tag/publish.
+
+Next step: owner reviews `release/v0.1.0-prep`, commits and runs CI on GitHub, then executes Phase B (live disposable Linux/KVM validation) before cutting `v0.1.0rc1` / `v0.1.0`.
+
 ## Evidence Integrity Engine development gate
 
 The two final plans put the Python/pytest evidence path and live isolation validation first. This change implements their pytest collection taxonomy using the existing observation schema. The guest recorder in `worker/pytest_runner.py` emits module-level import and collection outcomes and omits coverage for interrupted collection. The controller in `verification.py` accepts pytest exit 2 only with a nonempty, collection-only result and no coverage. Older bundles that emit no structured diagnosis still report an operational error. Rebuild the bundle to pick up the new runner. The pure policy in `policy.py` treats a candidate that cannot collect on the merge base as inconclusive and preserves precedence for independently observed stable contradictions. `models.py` shares the collection status set, and `tests/test_pytest_collection.py` covers the runner hook with test-owned fixtures, both policies and malformed result records.

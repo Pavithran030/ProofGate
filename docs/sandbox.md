@@ -2,7 +2,7 @@
 
 The execution backend uses an unprivileged Linux account on a disposable x86-64 KVM worker. The Windows controller can classify, render reports and analyze a campaign independently. The current backend runs locally on the Linux worker. It does not implement a remote transport.
 
-Use a reviewed Linux kernel and a reviewed, credential-free base initramfs. The kernel needs KVM-compatible x86 boot support, serial console, initramfs, procfs, sysfs, devtmpfs, tmpfs and the QEMU firmware configuration sysfs driver built in. The base archive must contain /bin/busybox, /usr/bin/python3, pytest, coverage.py, the target's reviewed offline runtime dependencies and a usable /dev/console. These artifacts are operator inputs. Do not package a developer home directory into the guest.
+Use a reviewed Linux kernel and a reviewed, credential-free base initramfs. The kernel needs KVM-compatible x86 boot support, serial console, initramfs, procfs, sysfs, devtmpfs, tmpfs and the QEMU firmware configuration sysfs driver built in (`CONFIG_FW_CFG_SYSFS=y`). If a stock distro kernel builds that driver as a module (`CONFIG_FW_CFG_SYSFS=m`), place the matching distro-signed uncompressed `qemu_fw_cfg.ko` at `/lib/modules/qemu_fw_cfg.ko` inside the base archive; `worker/init` loads it before any untrusted file is extracted or executed when `/sys/firmware/qemu_fw_cfg` is absent. The base archive must contain /bin/busybox, /usr/bin/python3, pytest, coverage.py, the target's reviewed offline runtime dependencies and a usable /dev/console. These artifacts are operator inputs. Do not package a developer home directory into the guest.
 
 From the trusted checkout, assemble a new bundle directory:
 

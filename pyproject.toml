@@ -4,16 +4,67 @@ build-backend = "hatchling.build"
 
 [project]
 name = "proofgate"
-version = "0.1.0a1"
-description = "Versioned evidence contracts for pull request verification"
+version = "0.1.0"
+description = "Report-only pull request verification using immutable Git revisions and isolated replay"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
+authors = [{ name = "Pavithran030" }]
+keywords = ["pull-request", "testing", "verification", "pytest", "evidence", "ci"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+    "Typing :: Typed",
+]
 dependencies = ["pydantic>=2.10,<3", "PyYAML>=6,<7"]
+
+[project.urls]
+Homepage = "https://github.com/Pavithran030/ProofGate"
+Repository = "https://github.com/Pavithran030/ProofGate"
+Issues = "https://github.com/Pavithran030/ProofGate/issues"
+Changelog = "https://github.com/Pavithran030/ProofGate/blob/main/CHANGELOG.md"
 
 [project.scripts]
 proofgate = "proofgate.cli:main"
 
 [dependency-groups]
 dev = ["ruff", "mypy", "pytest"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/proofgate"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"worker/build_bundle.py" = "proofgate/worker/build_bundle.py"
+"worker/go_runner.py" = "proofgate/worker/go_runner.py"
+"worker/guest.py" = "proofgate/worker/guest.py"
+"worker/index_tests.go" = "proofgate/worker/index_tests.go"
+"worker/init" = "proofgate/worker/init"
+"worker/jest_coverage.cjs" = "proofgate/worker/jest_coverage.cjs"
+"worker/jest_runner.py" = "proofgate/worker/jest_runner.py"
+"worker/pytest_runner.py" = "proofgate/worker/pytest_runner.py"
+"schemas/benchmark-v1.json" = "proofgate/schemas/benchmark-v1.json"
+"schemas/config-v1.json" = "proofgate/schemas/config-v1.json"
+"schemas/observation-v1.json" = "proofgate/schemas/observation-v1.json"
+"schemas/result-v1.json" = "proofgate/schemas/result-v1.json"
+
+[tool.hatch.build.targets.sdist]
+exclude = [
+    "/final_plan",
+    "/docs/linkedin-post.md",
+    "/ProofGate-Codex-Development-Specification.md",
+    "/.uv-cache",
+    "/dist",
+    "**/__pycache__",
+    "**/*.pyc",
+]
 
 [tool.mypy]
 strict = true

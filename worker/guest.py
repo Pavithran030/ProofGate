@@ -51,7 +51,7 @@ def main() -> None:
             ],
             check=True,
         )
-        Path("/work/go-tmp").mkdir()
+        (WORK / "go-tmp").mkdir()
         subprocess.run(
             [
                 "/bin/busybox",
@@ -82,15 +82,16 @@ def main() -> None:
     (WORK / "coverage-plan.json").write_text(
         json.dumps([request["coverage"], request["candidates"]])
     )
+    adapter = request.get("adapter", "pytest")
     if request["candidate_only"] and not selected:
-        result = b'{"tests":[]}'
+        result = json.dumps({"adapter": adapter, "tests": []}).encode()
         code = 5
     else:
         runner = {
             "go": "go_runner.py",
             "pytest": "pytest_runner.py",
             "jest": "jest_runner.py",
-        }[request.get("adapter", "pytest")]
+        }[adapter]
         args = ["/usr/bin/python3", "-I", "/opt/proofgate/" + runner, *selected]
         code = subprocess.run(
             args,
@@ -109,7 +110,8 @@ def main() -> None:
         ).returncode
         fd = os.open("/work/outcomes.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as stream:
-            if not stat.S_ISREG(os.fstat(fd).st_mode):
+            meta = os.fstat(fd)
+            if not stat.S_ISREG(meta.st_mode) or meta.st_nlink != 1:
                 raise ValueError("invalid result")
             result = stream.read(512 * 1024 + 1)
         if len(result) > 512 * 1024:
