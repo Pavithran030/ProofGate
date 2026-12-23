@@ -1,11 +1,13 @@
 import hashlib
 import json
+import os
 import runpy
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml  # type: ignore[import-untyped]
 from pydantic import ValidationError
 from test_verification import runs
 
@@ -16,6 +18,31 @@ from proofgate.policy import evaluate
 from proofgate.verification import Report
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX guest file metadata")
+def test_guest_reads_only_single_link_runner_owned_results(tmp_path: Path) -> None:
+    reader = runpy.run_path(str(ROOT / "worker" / "guest.py"))["read_outcomes"]
+    reader.__globals__.update(WORK=tmp_path, RUNNER_UID=os.getuid())
+    result = tmp_path / "outcomes.json"
+    result.write_bytes(b"test record")
+    assert reader() == b"test record"
+    os.link(result, tmp_path / "second")
+    with pytest.raises(ValueError, match="invalid result"):
+        reader()
+    (tmp_path / "second").unlink()
+    reader.__globals__["RUNNER_UID"] = os.getuid() + 1
+    with pytest.raises(ValueError, match="invalid result"):
+        reader()
+
+
+def test_action_passes_untrusted_inputs_only_through_environment() -> None:
+    action = yaml.safe_load((ROOT / "action.yml").read_text(encoding="utf-8"))
+    assert action["inputs"]["worker"]["default"] == ""
+    step = action["runs"]["steps"][0]
+    assert "${{" not in step["run"]
+    assert step["env"]["WORKER"] == "${{ inputs.worker }}"
+    assert '--worker "$WORKER"' in step["run"]
 
 
 def test_all_published_schemas_match_models() -> None:
@@ -121,12 +148,12 @@ def test_guest_empty_candidate_only_includes_adapter(
     main_fn = ns["main"]
     main_fn.__globals__["WORK"] = work
     main_fn.__globals__["REQUEST"] = req
-    monkeypatch.setattr("os.chown", lambda *args: None)
+    monkeypatch.setattr("os.chown", lambda *args: None, raising=False)
     if adapter == "go":
         real_read_text = Path.read_text
 
         def fake_read_text(self: Path, *args: object, **kwargs: object) -> str:
-            if str(self) == "/proc/cmdline":
+            if self == Path("/proc/cmdline"):
                 return "proofgate.workspace_mb=128\n"
             return real_read_text(self, *args, **kwargs)  # type: ignore[arg-type]
 

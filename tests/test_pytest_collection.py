@@ -12,6 +12,23 @@ from proofgate.verification import observe
 pytest_plugins = ("pytester",)
 
 
+def test_absent_supported_suite_is_empty_only_for_full_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    worker = Path(__file__).resolve().parents[1] / "worker" / "pytest_runner.py"
+    adapter = runpy.run_path(str(worker))
+    monkeypatch.chdir(tmp_path)
+    recorder = adapter["Recorder"](None)
+    assert adapter["run_pytest"](recorder, []) == pytest.ExitCode.NO_TESTS_COLLECTED
+    assert not recorder.outcomes
+    monkeypatch.setattr(
+        pytest, "main", lambda args, plugins: pytest.ExitCode.USAGE_ERROR
+    )
+    assert (
+        adapter["run_pytest"](recorder, ["missing.py"]) == pytest.ExitCode.USAGE_ERROR
+    )
+
+
 @pytest.mark.parametrize(
     ("source", "status"),
     [

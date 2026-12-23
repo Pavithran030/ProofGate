@@ -97,9 +97,14 @@ def evaluate(
         for t, s in hh.items()
         if t.partition("::")[0] in selectors or t.partition("[")[0] in selectors
     }
+    # A failure already stable on the baseline is inherited, not new evidence.
     if any(
         s == "ASSERTION_FAIL"
-        and (t in selected or bb.get(t) == "PASS" or kind == "DEPENDENCY")
+        and (
+            t in selected
+            or bb.get(t) == "PASS"
+            or (kind == "DEPENDENCY" and bb.get(t) != "ASSERTION_FAIL")
+        )
         for t, s in hh.items()
     ):
         return decide(

@@ -6,6 +6,11 @@ All notable changes to ProofGate are documented here. This project follows seman
 
 Prepared locally on branch `release/v0.1.0-prep`; not yet tagged or published. Live QEMU/KVM isolation validation, GitHub fork PR integration testing, and the historical PR benchmark pilot remain open gates.
 
+### Fixed (production-readiness review, 23 December 2026)
+- Policy: a `DEPENDENCY` change no longer reports `CONTRADICTED / HEAD_ASSERTION_FAILED` for a test that already failed stably on the merge base. Inherited failures now yield `INCONCLUSIVE`, matching the specification's rule against treating pre-existing failures as new regressions.
+- Classifier: conventional titles with a scope (`fix(parser): ...`, `feat(api): ...`) are now recognized. Breaking-change titles (`fix!: ...`) and malformed scopes still require manual classification.
+- `action.yml`: new optional `worker` input passes an absolute bundle path to `--worker` through the environment. Previously the action could never execute tests.
+
 ### Added
 - Governance and release documentation: `LICENSE` (Apache-2.0), `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`.
 - Complete PEP 621 package metadata in `pyproject.toml` (`readme`, `license`, `authors`, `keywords`, `classifiers`, `[project.urls]`).

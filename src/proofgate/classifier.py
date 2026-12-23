@@ -106,11 +106,14 @@ def classify(
     elif groups == {"tests"} and not protected:
         kind = "TEST_ONLY"
     elif "source" in groups and groups <= {"source", "tests", "docs"} and not protected:
-        prefix = title.partition(":")
-        if prefix[1]:
-            kind = {"feat": "FEATURE", "fix": "BUGFIX", "refactor": "REFACTOR"}.get(
-                prefix[0].lower(), "UNKNOWN"
-            )
+        # Conventional type with an optional scope; breaking-change "!" stays manual.
+        prefix = re.match(
+            r"(?i)(feat|fix|refactor)(?:\([A-Za-z0-9_./-]{1,64}\))?:", title
+        )
+        if prefix:
+            kind = {"feat": "FEATURE", "fix": "BUGFIX", "refactor": "REFACTOR"}[
+                prefix.group(1).lower()
+            ]
     elif len(groups) > 1:
         kind = "MIXED"
     reasons = tuple(sorted(groups)) or ("empty_diff",)

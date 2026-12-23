@@ -1,5 +1,25 @@
 # Implementation status
 
+## Production-readiness review, 23 December 2026
+
+The review compared the code against `PROJECT_SPEC.md` and fixed three defects on `release/v0.1.0-prep`, each with a regression test that failed before the fix:
+
+- `policy.py`: for `DEPENDENCY` changes, a head assertion failure now contradicts only when the test was not already failing on the merge base (`tests/test_verification.py::test_dependency_inherited_failure_is_not_a_contradiction`).
+- `classifier.py`: conventional title prefixes accept an optional scope. Breaking-change `!` titles remain manual because breaking-change semantics are unresolved (`tests/test_classify.py`, five new cases).
+- `action.yml`: optional absolute `worker` input passed through the environment (`tests/test_release_prep.py::test_action_passes_untrusted_inputs_only_through_environment`).
+
+The four prescribed uv commands each exited 0. Pytest reported 96 passed and four skipped (three live VM fixtures and one POSIX-only test). No live VM, GitHub or historical run occurred.
+
+Assessment: the controller is suitable for advisory, report-only review by a maintainer on a trusted Linux/KVM worker. It is not a merge gate. Guest evidence remains forgeable by contributor tests (`trust_level: untrusted`). Open gates are unchanged: rebuilt-bundle live validation on a disposable KVM worker, independent isolation review, hosted CI and fork PR runs, the historical pilot, and owner approval to push, tag and publish. Without a `worker` input, the bundled `proofgate-report.yml` workflow exits 3 for any source change requiring execution.
+
+## Release preparation follow-up on Windows, 23 December 2026
+
+On `release/v0.1.0-prep`, the three guest empty-candidate fixtures now run on Windows. The tests substitute Linux-only ownership operations and compare paths portably. The guest imports its resource-limit module when dropping privileges. Full pytest runs with an absent supported tests directory return an empty collection, while explicitly selected tests still use normal pytest discovery. The guest supervisor checks the result file descriptor for a regular, single-link file owned by the runner UID and enforces its byte limit. File metadata establishes who could write the record. Contributor tests can still supply arbitrary content. Changes cover `worker/guest.py`, `worker/pytest_runner.py`, the release and collection tests, the Windows CI job and worker documentation.
+
+Ruff lint, Ruff format, mypy and pytest each exited 0 using the four prescribed uv commands. Pytest reported 89 passed and four skipped (three live VM fixtures and the POSIX file-metadata test). Cache access required approval. Reinstalling the locked pytest package repaired the local Windows launcher. A wheel and source distribution built successfully, and the wheel-installed CLI validated the example observation in a fresh Python 3.12.13 environment (exit 0).
+
+The local worker diagnostic reported Windows with no QEMU or KVM, and WSL was unavailable. The earlier Linux proof of concept used an older worker bundle. The next gate requires a rebuilt bundle on an approved disposable Linux/KVM worker, independent isolation validation and a disposable GitHub fork PR run. Hosted CI, the historical pilot and resistance to fabricated guest evidence remain open. The current release scope is advisory Python review.
+
 ## v0.1.0 Phase A release preparation (local branch `release/v0.1.0-prep`)
 
 Prepared Python/`pytest`-only beta release metadata, packaging, governance docs, CI/release workflows, and surgical bug fixes on local branch `release/v0.1.0-prep` without pushing, tagging, installing QEMU, or publishing. The `jest` and `go` adapters are explicitly labeled **experimental**.

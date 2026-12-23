@@ -53,6 +53,18 @@ class Recorder:
         self.outcomes[item.nodeid] = status
 
 
+def run_pytest(recorder, selected):
+    if not selected:
+        try:
+            Path("tests").stat()
+        except FileNotFoundError:
+            return pytest.ExitCode.NO_TESTS_COLLECTED
+    return pytest.main(
+        ["-q", "-c", "/dev/null", "--rootdir=.", "--", *(selected or ["tests"])],
+        plugins=[recorder],
+    )
+
+
 if __name__ == "__main__":
     lines, candidates = json.loads(Path("/work/coverage-plan.json").read_text())
     collector = None
@@ -65,10 +77,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path.cwd()))
     if Path("src").is_dir():
         sys.path.insert(0, str(Path("src").resolve()))
-    code = pytest.main(
-        ["-q", "-c", "/dev/null", "--rootdir=.", "--", *(sys.argv[1:] or ["tests"])],
-        plugins=[recorder],
-    )
+    code = run_pytest(recorder, sys.argv[1:])
     coverage_map = None
     if collector:
         collector.stop()

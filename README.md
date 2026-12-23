@@ -1,6 +1,6 @@
 # ProofGate
 
-ProofGate is a report-only CLI for reviewing pull requests. It compares immutable Git revisions, records the available test evidence, and evaluates strict and class-aware policies against the same observations. Release `0.1.0` targets a Python/`pytest` beta scope; the `jest` and `go` adapters remain **experimental**. The controller and benchmark tools work on Windows without installing a VM. Running contributor tests requires a separate Linux KVM worker. The live worker and GitHub workflow have not undergone integration validation.
+ProofGate is a report-only CLI for reviewing pull requests. It compares immutable Git revisions, records the available test evidence, and evaluates strict and class-aware policies against the same observations. Release `0.1.0` targets a Python/`pytest` beta scope; the `jest` and `go` adapters remain **experimental**. The controller and benchmark tools work on Windows without installing a VM. Running contributor tests requires a separate Linux KVM worker. A Linux/KVM proof of concept exercised Python replay on synthetic changes. Independent worker review and a live fork PR workflow test remain open.
 
 ## Install and try it
 
