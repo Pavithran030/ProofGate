@@ -313,10 +313,11 @@
       "type": "integer"
     },
     "tool_version": {
-      "default": "0.1.0a1",
+      "default": "0.1.0",
       "enum": [
         "0.1.0.dev0",
-        "0.1.0a1"
+        "0.1.0a1",
+        "0.1.0"
       ],
       "title": "Tool Version",
       "type": "string"

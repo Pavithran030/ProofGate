@@ -4,16 +4,36 @@ import base64
 import ctypes
 import json
 import os
-import resource
 import stat
 import subprocess
 from pathlib import Path
 
 WORK = Path("/work")
 REQUEST = Path("/sys/firmware/qemu_fw_cfg/by_name/opt/proofgate/request/raw")
+RUNNER_UID = 65532
+MAX_RESULT_BYTES = 512 * 1024
+
+
+def read_outcomes() -> bytes:
+    fd = os.open(WORK / "outcomes.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        meta = os.fstat(fd)
+        if (
+            not stat.S_ISREG(meta.st_mode)
+            or meta.st_nlink != 1
+            or meta.st_uid != RUNNER_UID
+            or meta.st_size > MAX_RESULT_BYTES
+        ):
+            raise ValueError("invalid result")
+        result = stream.read(MAX_RESULT_BYTES + 1)
+    if len(result) > MAX_RESULT_BYTES:
+        raise ValueError("oversized result")
+    return result
 
 
 def drop_privileges() -> None:
+    import resource
+
     max_processes = next(
         int(x.split("=")[1])
         for x in Path("/proc/cmdline").read_text().split()
@@ -21,7 +41,7 @@ def drop_privileges() -> None:
     )
     os.setgroups([])
     os.setgid(65532)
-    os.setuid(65532)
+    os.setuid(RUNNER_UID)
     resource.setrlimit(resource.RLIMIT_NPROC, (max_processes, max_processes))
     resource.setrlimit(resource.RLIMIT_NOFILE, (256, 256))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -51,7 +71,7 @@ def main() -> None:
             ],
             check=True,
         )
-        Path("/work/go-tmp").mkdir()
+        (WORK / "go-tmp").mkdir()
         subprocess.run(
             [
                 "/bin/busybox",
@@ -82,15 +102,16 @@ def main() -> None:
     (WORK / "coverage-plan.json").write_text(
         json.dumps([request["coverage"], request["candidates"]])
     )
+    adapter = request.get("adapter", "pytest")
     if request["candidate_only"] and not selected:
-        result = b'{"tests":[]}'
+        result = json.dumps({"adapter": adapter, "tests": []}).encode()
         code = 5
     else:
         runner = {
             "go": "go_runner.py",
             "pytest": "pytest_runner.py",
             "jest": "jest_runner.py",
-        }[request.get("adapter", "pytest")]
+        }[adapter]
         args = ["/usr/bin/python3", "-I", "/opt/proofgate/" + runner, *selected]
         code = subprocess.run(
             args,
@@ -107,13 +128,7 @@ def main() -> None:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         ).returncode
-        fd = os.open("/work/outcomes.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as stream:
-            if not stat.S_ISREG(os.fstat(fd).st_mode):
-                raise ValueError("invalid result")
-            result = stream.read(512 * 1024 + 1)
-        if len(result) > 512 * 1024:
-            raise ValueError("oversized result")
+        result = read_outcomes()
     print("PROOFGATE/1", code, base64.b64encode(result).decode("ascii"), flush=True)
 
 

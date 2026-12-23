@@ -1,6 +1,6 @@
 # ProofGate
 
-ProofGate is a report-only CLI for reviewing pull requests. It compares immutable Git revisions, records the available test evidence, and evaluates strict and class-aware policies against the same observations. The controller and benchmark tools work on Windows without installing a VM. Running contributor tests requires a separate Linux KVM worker. The live worker and GitHub workflow have not undergone integration validation.
+ProofGate is a report-only CLI for reviewing pull requests. It compares immutable Git revisions, records the available test evidence, and evaluates strict and class-aware policies against the same observations. Release `0.1.0` targets a Python/`pytest` beta scope; the `jest` and `go` adapters remain **experimental**. The controller and benchmark tools work on Windows without installing a VM. Running contributor tests requires a separate Linux KVM worker. A Linux/KVM proof of concept exercised Python replay on synthetic changes. Independent worker review and a live fork PR workflow test remain open.
 
 ## Install and try it
 
@@ -54,9 +54,11 @@ protected_paths: ["docs/security/**"]
 
 Additional globs extend built-in protection. The configuration digest appears in the report. The worker bundle is a separate trusted input. See the [worker guide](docs/sandbox.md) for its prerequisites and build procedure.
 
-For a CommonJS project, set `adapter: jest` in the trusted profile and prepare a guest with Node.js and Jest. The adapter selects `*.test.js` and `*.spec.js`, uses structured matcher failures for bug-fix evidence, and measures changed statement lines exercised by candidate suites. Edits to existing test files require review. JSX, TypeScript, custom transforms and other Jest layouts are outside this adapter's supported scope. The default adapter remains `pytest`.
+For a CommonJS project (**experimental**), set `adapter: jest` in the trusted profile and prepare a guest with Node.js and Jest. The adapter selects `*.test.js` and `*.spec.js`, uses structured matcher failures for bug-fix evidence, and measures changed statement lines exercised by candidate suites. Edits to existing test files require review. JSX, TypeScript, custom transforms and other Jest layouts are outside this adapter's supported scope. The default adapter remains `pytest`.
 
-Single-module Go projects can select `adapter: go` to replay `*_test.go` files with an offline guest toolchain. Go reports distinguish test failures from package build failures. Assertion attribution and changed-line coverage remain unavailable for this adapter.
+Single-module Go projects (**experimental**) can select `adapter: go` to replay `*_test.go` files with an offline guest toolchain. Go reports distinguish test failures from package build failures. Assertion attribution and changed-line coverage remain unavailable for this adapter.
+
+Installed wheels bundle the guest scripts under `proofgate/worker` and the JSON Schemas under `proofgate/schemas` alongside the source checkout paths `worker/` and `schemas/`.
 
 ## Run a historical benchmark
 
@@ -81,4 +83,4 @@ For an annotated study, `bench annotation-template` generates blinded review she
 
 The advisory workflow uses a pinned checkout action at the target SHA and fetches comparison objects. The local composite action renders its report in the job summary. The example targets public repositories and does not provision a VM. A missing worker can leave the job with exit 3. Keep the advisory outside branch-protection requirements. The integration is untested on GitHub.
 
-[Implementation status and actual checks](docs/implementation-status.md) · [Source specification and research references](PROJECT_SPEC.md) · [LinkedIn post draft](docs/linkedin-post.md)
+[Implementation status and actual checks](docs/implementation-status.md) · [Source specification and research references](PROJECT_SPEC.md) · [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [License (Apache-2.0)](LICENSE)

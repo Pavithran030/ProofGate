@@ -63,6 +63,11 @@ def revision(
             "R",
         ),
         ({}, {"module.py": ("100644", "x=1")}, "docs: corrected", "UNKNOWN", "A"),
+        ({}, {"module.py": ("100644", "x=1")}, "fix(parser): empty", "BUGFIX", "A"),
+        ({}, {"module.py": ("100644", "x=1")}, "Feat(api): add", "FEATURE", "A"),
+        ({}, {"module.py": ("100644", "x=1")}, "fix!: breaking", "UNKNOWN", "A"),
+        ({}, {"module.py": ("100644", "x=1")}, "fix(a:b): odd", "UNKNOWN", "A"),
+        ({}, {"module.py": ("100644", "x=1")}, "fixup: squash", "UNKNOWN", "A"),
         ({}, {"README.md": ("100755", "hello")}, "docs: amended", "UNKNOWN", "A"),
         (
             {},

@@ -103,6 +103,35 @@ def test_inherited_assertion_is_not_a_new_regression() -> None:
     assert decision.verdict == "INCONCLUSIVE"
 
 
+def test_dependency_inherited_failure_is_not_a_contradiction() -> None:
+    def fail_old(observations: tuple[Observation, ...]) -> tuple[Observation, ...]:
+        return tuple(
+            run.model_copy(
+                update={
+                    "tests": tuple(
+                        t.model_copy(update={"status": "ASSERTION_FAIL"})
+                        for t in run.tests
+                        if t.test_id.startswith("tests/test_old")
+                    )
+                }
+            )
+            for run in observations
+            if run.cell != "BH"
+        )
+
+    inherited = fail_old(runs("fixed"))
+    decision = evaluate("DEPENDENCY", (), (), inherited, 3)
+    assert decision.verdict == "INCONCLUSIVE"
+    # A head failure absent from the baseline remains a contradiction.
+    introduced = tuple(
+        run.model_copy(update={"tests": run.tests[:0]}) if run.cell == "BB" else run
+        for run in inherited
+    )
+    assert evaluate("DEPENDENCY", (), (), introduced, 3).reason == (
+        "HEAD_ASSERTION_FAILED"
+    )
+
+
 def test_independent_flake_does_not_hide_a_stable_regression() -> None:
     observations = []
     for run in runs("regression"):

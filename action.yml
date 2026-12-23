@@ -13,6 +13,12 @@ inputs:
   title:
     description: Optional pull request title hint
     default: ''
+  worker:
+    description: >-
+      Optional absolute path to an operator-owned QEMU worker bundle on a trusted,
+      disposable Linux/KVM runner. Without it, source changes that need test
+      execution produce an inconclusive report and exit 3.
+    default: ''
 outputs:
   report:
     description: Local report file for this job
@@ -27,11 +33,23 @@ runs:
         BASE: ${{ inputs.base }}
         HEAD: ${{ inputs.head }}
         PR_TITLE: ${{ inputs.title }}
+        WORKER: ${{ inputs.worker }}
       run: |
         cd "$GITHUB_ACTION_PATH"
         result="$(mktemp "$RUNNER_TEMP/proofgate.XXXXXXXX.json")"
+        args=(verify --repo "$REPO" --base "$BASE" --head "$HEAD" --title="$PR_TITLE" --output "$result")
+        if [ -n "$WORKER" ]; then
+          case "$WORKER" in
+            /*) args+=(--worker "$WORKER") ;;
+            *) echo "worker must be an absolute path" >&2; exit 2 ;;
+          esac
+        fi
         code=0
-        uv run --locked --no-dev proofgate verify --repo "$REPO" --base "$BASE" --head "$HEAD" --title="$PR_TITLE" --output "$result" || code=$?
-        uv run --locked --no-dev proofgate report "$result" >> "$GITHUB_STEP_SUMMARY"
-        echo "report=$result" >> "$GITHUB_OUTPUT"
+        uv run --locked --no-dev proofgate "${args[@]}" || code=$?
+        if [ -s "$result" ]; then
+          uv run --locked --no-dev proofgate report "$result" >> "$GITHUB_STEP_SUMMARY"
+          echo "report=$result" >> "$GITHUB_OUTPUT"
+        else
+          echo "ProofGate could not produce a report (exit $code)." >> "$GITHUB_STEP_SUMMARY"
+        fi
         exit "$code"

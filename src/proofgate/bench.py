@@ -12,7 +12,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from proofgate import annotations
 from proofgate.metadata import collect
@@ -23,12 +23,19 @@ from proofgate.verification import Report, atomic_write, verify
 
 
 class Candidate(Record):
-    repository: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$")]
+    repository: Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")]
     number: Annotated[int, Field(gt=0)]
     target: GitSHA
     head: GitSHA
     title: Annotated[str, Field(max_length=1024)]
     stratum: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+
+    @field_validator("repository")
+    @classmethod
+    def reject_dot_segments(cls, value: str) -> str:
+        if any(part in {".", ".."} for part in value.split("/")):
+            raise ValueError("invalid repository")
+        return value
 
 
 class ManifestRow(Candidate):
