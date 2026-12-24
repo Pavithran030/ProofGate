@@ -33,6 +33,10 @@ If you edit a Pydantic contract model, regenerate the matching JSON Schema under
 - **Report-only default.** Keep `mode: report` as the default. Do not add LLMs, dashboards, SaaS infrastructure, or automatic PR merge/close actions to the core MVP.
 - **Live VM tests.** The opt-in tests in `tests/test_live_replay.py` require an explicitly approved, disposable, unprivileged Linux/KVM worker with reviewed guest boot artifacts (see [docs/sandbox.md](docs/sandbox.md)).
 
+## Preparing a release
+
+Release maintainers can find the candidate checks, approval sequence, publication commands and recovery procedure in the [release runbook](docs/releasing.md).
+
 ## Licensing
 
 By submitting a contribution, you agree that your contribution will be licensed under the Apache License, Version 2.0 (see [LICENSE](LICENSE)).

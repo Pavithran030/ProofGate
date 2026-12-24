@@ -1,5 +1,11 @@
 # Implementation status
 
+## Release guidance, 24 December 2026
+
+The release preparation branch reached main in PR #1 at `34aea51`. The new [release runbook](releasing.md), linked from CONTRIBUTING.md, recommends a GitHub-only advisory beta. The current PyPI name identifies an unrelated project. The next release PR should address GitHub prerelease labeling and finalize the changelog. Hosted CI evidence, the updated worker validation, independent isolation review and fork PR validation remain open.
+
+Local offline lock validation, Ruff lint, Ruff format, mypy and pytest each exited 0 on Windows. Pytest reported 96 passed and four skipped. No publication was performed.
+
 ## Production-readiness review, 23 December 2026
 
 The review compared the code against `PROJECT_SPEC.md` and fixed three defects on `release/v0.1.0-prep`, each with a regression test that failed before the fix:
