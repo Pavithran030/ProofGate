@@ -1,12 +1,15 @@
 """Run the reviewed Jest distribution inside a disposable guest."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 
-def normalize(report: dict, root: Path, code: int) -> tuple[int, list[dict[str, str]]]:
+def normalize(
+    report: dict, root: Path, code: int, adapter: str = "jest"
+) -> tuple[int, list[dict[str, str]]]:
     if (
         code not in (0, 1)
         or report["success"] is not (code == 0)
@@ -16,7 +19,10 @@ def normalize(report: dict, root: Path, code: int) -> tuple[int, list[dict[str, 
     outcomes = {}
     for suite in report["testResults"]:
         path = Path(suite["name"]).relative_to(root)
-        if ".." in path.parts or not path.name.endswith((".spec.js", ".test.js")):
+        extensions = ("js", "ts", "tsx") if adapter == "jest-ts" else ("js",)
+        if ".." in path.parts or not path.name.endswith(
+            tuple(f".{kind}.{ext}" for ext in extensions for kind in ("spec", "test"))
+        ):
             raise ValueError("unexpected Jest suite")
         for case in suite["assertionResults"]:
             identity = f"{path.as_posix()}::{case['fullName']}"
@@ -91,8 +97,26 @@ def main() -> int:
         "cacheDirectory": "/work/jest-cache",
     }
     output = Path("/work/jest-result.json")
+    adapter = os.environ.get("PROOFGATE_ADAPTER", "jest")
+    if adapter == "jest-ts":
+        modules = "/opt/proofgate/node_modules"
+        config["testMatch"] = ["**/*.test.{js,ts,tsx}", "**/*.spec.{js,ts,tsx}"]
+        config["transform"] = {
+            r"^.+\.tsx?$": [
+                f"{modules}/babel-jest",
+                {
+                    "babelrc": False,
+                    "configFile": False,
+                    "presets": [
+                        f"{modules}/@babel/preset-typescript",
+                        [f"{modules}/@babel/preset-react", {"runtime": "automatic"}],
+                    ],
+                    "plugins": [f"{modules}/@babel/plugin-transform-modules-commonjs"],
+                },
+            ]
+        }
     changed, candidates = json.loads(Path("/work/coverage-plan.json").read_bytes())
-    if changed is not None:
+    if changed is not None and adapter != "jest-ts":
         config.update(
             collectCoverage=True,
             coverageProvider="babel",
@@ -117,9 +141,9 @@ def main() -> int:
     if sys.argv[1:]:
         args.extend(["--runTestsByPath", "--", *sys.argv[1:]])
     code = subprocess.run(args, check=False).returncode
-    exit_code, tests = normalize(read_json(output), root, code)
+    exit_code, tests = normalize(read_json(output), root, code, adapter)
     coverage = None
-    if changed is not None:
+    if changed is not None and adapter != "jest-ts":
         try:
             coverage = diff_coverage(
                 root,
@@ -131,7 +155,7 @@ def main() -> int:
         except (OSError, ValueError, KeyError, TypeError):
             coverage = None
     Path("/work/outcomes.json").write_text(
-        json.dumps({"adapter": "jest", "tests": tests, "coverage": coverage})
+        json.dumps({"adapter": adapter, "tests": tests, "coverage": coverage})
     )
     return exit_code
 

@@ -22,6 +22,10 @@ On an approved worker, the opt-in acceptance fixture can be selected with `PROOF
 
 For CommonJS tests, include reviewed installations of /usr/bin/node and /opt/proofgate/node_modules/jest/bin/jest.js in the base archive, together with the project's offline dependencies. Rebuild the bundle with the supplied builder so that it contains the guest Jest driver and candidate-coverage reporter. The controller selects the adapter from the trusted target configuration. The driver uses Jest's in-band JSON output and run-by-path selection. A suite load error or inconsistent counts produces incomplete evidence. The opt-in transition fixture reads PROOFGATE_TEST_JEST_VM_BUNDLE. Live JavaScript replay has not been exercised here. [Jest CLI reference](https://jestjs.io/docs/cli)
 
+## TypeScript worker setup (experimental Jest extension)
+
+Use a rebuilt guest with the `jest-ts` profile. Under `/opt/proofgate/node_modules`, provision reviewed compatible versions of Jest, Babel Jest (`babel-jest`), `@babel/core`, `@babel/preset-typescript`, `@babel/preset-react` and `@babel/plugin-transform-modules-commonjs`. Include reviewed runtime dependencies, including React's JSX runtime for JSX tests. The fixed Babel configuration disables repository Babel configuration. Suites run in Jest's Node environment. Coverage for transformed TypeScript is unknown until source-line mapping has been validated. Run the opt-in transition fixture on an approved Linux/KVM worker with `PROOFGATE_TEST_TYPESCRIPT_VM_BUNDLE` pointing to the reviewed bundle.
+
 ## Go worker profile
 
 For a single-module Go repository, set `adapter: go` in the trusted configuration. Include the reviewed toolchain at /usr/local/go and any offline module dependencies at /opt/proofgate/go-mod. The guest disables module downloads, automatic toolchain updates and cgo. It allocates half of the configured workspace budget to an executable tmpfs for generated test binaries and compiler caches. Build size and cold compilation time must fit that profile.

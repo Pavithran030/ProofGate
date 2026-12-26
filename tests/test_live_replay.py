@@ -32,6 +32,18 @@ def make_revision(
             files["zero.test.js"] = (
                 "const f = require('./calc');test('zero',()=>expect(f(0)).toBe(0));\n"
             )
+    if adapter == "jest-ts":
+        files = {
+            ".proofgate.yml": "schema_version: 1\nadapter: jest-ts\n",
+            "calc.ts": "export function f(n: number): number { return "
+            + ("n" if head else "n || 1")
+            + "; }\n",
+            "orig.test.ts": "import {f} from './calc'; test('positive', () => expect(f(2)).toBe(2));",
+        }
+        if head:
+            files["zero.test.tsx"] = (
+                "import {f} from './calc'; test('zero', () => expect(f(0)).toBe(0));"
+            )
     if adapter == "go":
         files = {
             ".proofgate.yml": "schema_version: 1\nadapter: go\n",
@@ -59,6 +71,7 @@ def make_revision(
     [
         ("pytest", "PROOFGATE_TEST_VM_BUNDLE"),
         ("jest", "PROOFGATE_TEST_JEST_VM_BUNDLE"),
+        ("jest-ts", "PROOFGATE_TEST_TYPESCRIPT_VM_BUNDLE"),
         ("go", "PROOFGATE_TEST_GO_VM_BUNDLE"),
     ],
 )

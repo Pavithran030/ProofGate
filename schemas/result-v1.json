@@ -71,6 +71,64 @@
       "title": "Decision",
       "type": "object"
     },
+    "FileChange": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "old_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Old Path"
+        },
+        "new_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "New Path"
+        },
+        "old_mode": {
+          "title": "Old Mode",
+          "type": "string"
+        },
+        "new_mode": {
+          "title": "New Mode",
+          "type": "string"
+        },
+        "old_oid": {
+          "title": "Old Oid",
+          "type": "string"
+        },
+        "new_oid": {
+          "title": "New Oid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "old_path",
+        "new_path",
+        "old_mode",
+        "new_mode",
+        "old_oid",
+        "new_oid"
+      ],
+      "title": "FileChange",
+      "type": "object"
+    },
     "Observation": {
       "additionalProperties": false,
       "description": "An untrusted run record, including incomplete attempts.",
@@ -296,12 +354,21 @@
   },
   "additionalProperties": false,
   "properties": {
+    "changes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/FileChange"
+      },
+      "title": "Changes",
+      "type": "array"
+    },
     "adapter": {
       "default": "pytest",
       "enum": [
         "pytest",
         "jest",
-        "go"
+        "go",
+        "jest-ts"
       ],
       "title": "Adapter",
       "type": "string"

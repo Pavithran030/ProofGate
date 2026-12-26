@@ -7,7 +7,32 @@ from pathlib import PurePosixPath
 from proofgate.config import Profile
 from proofgate.git import FileChange, InventoryError, ObjectReader
 from proofgate.models import Record
-from proofgate.replay import test_file
+from proofgate.replay import SOURCE_SUFFIXES, test_file
+
+LANGUAGES = {
+    suffix: language
+    for language, suffixes in {
+        "Python": (".py", ".pyi"),
+        "TypeScript": (".ts", ".tsx", ".mts", ".cts"),
+        "JavaScript": (".js", ".jsx", ".cjs", ".mjs"),
+        "Go": (".go",),
+        "Java": (".java",),
+        "Kotlin": (".kt", ".kts"),
+        "C": (".c",),
+        "C/C++": (".h",),
+        "C++": (".cpp", ".cc", ".cxx", ".hpp"),
+        "C#": (".cs",),
+        "Rust": (".rs",),
+        "Swift": (".swift",),
+        "Ruby": (".rb",),
+        "PHP": (".php",),
+        "Dart": (".dart",),
+        "Scala": (".scala",),
+        "Shell": (".sh", ".bash"),
+        "SQL": (".sql",),
+    }.items()
+    for suffix in suffixes
+}
 
 
 class Classification(Record):
@@ -23,6 +48,7 @@ def classify(
 ) -> Classification:
     groups: set[str] = set()
     protected: set[str] = set()
+    languages: set[str] = set()
     for change in changes:
         for path, mode, oid in (
             (change.old_path, change.old_mode, change.old_oid),
@@ -31,6 +57,9 @@ def classify(
             if path is None:
                 continue
             name = PurePosixPath(path).name
+            language = LANGUAGES.get(PurePosixPath(name).suffix.lower())
+            if language:
+                languages.add(language)
             if (
                 name
                 in {
@@ -42,8 +71,8 @@ def classify(
                 or any(fnmatchcase(path, glob) for glob in profile.protected_paths)
             ):
                 protected.add(path)
-            if profile.adapter == "jest" and (
-                name.startswith("jest.config.")
+            if profile.adapter in {"jest", "jest-ts"} and (
+                name.startswith(("jest.config.", "tsconfig."))
                 or name
                 in {"package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml"}
             ):
@@ -63,7 +92,7 @@ def classify(
                 "requirements.txt",
                 "poetry.lock",
             } or (
-                profile.adapter == "jest"
+                profile.adapter in {"jest", "jest-ts"}
                 and path
                 in {"package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml"}
             ):
@@ -90,9 +119,7 @@ def classify(
             elif test_file(path, profile.adapter):
                 groups.add("tests")
             elif (
-                path.endswith(
-                    {"pytest": ".py", "jest": ".js", "go": ".go"}[profile.adapter]
-                )
+                path.endswith(SOURCE_SUFFIXES[profile.adapter])
                 and path not in protected
             ):
                 groups.add("source")
@@ -117,6 +144,7 @@ def classify(
     elif len(groups) > 1:
         kind = "MIXED"
     reasons = tuple(sorted(groups)) or ("empty_diff",)
+    reasons += tuple(f"language:{language}" for language in sorted(languages))
     if kind in {"BUGFIX", "FEATURE", "REFACTOR"}:
         reasons += ("conventional_title_prefix",)
     return Classification(

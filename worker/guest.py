@@ -111,6 +111,7 @@ def main() -> None:
             "go": "go_runner.py",
             "pytest": "pytest_runner.py",
             "jest": "jest_runner.py",
+            "jest-ts": "jest_runner.py",
         }[adapter]
         args = ["/usr/bin/python3", "-I", "/opt/proofgate/" + runner, *selected]
         code = subprocess.run(
@@ -122,6 +123,7 @@ def main() -> None:
                 "HOME": "/work",
                 "TMPDIR": "/work",
                 "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+                "PROOFGATE_ADAPTER": adapter,
                 "PYTHONDONTWRITEBYTECODE": "1",
             },
             preexec_fn=drop_privileges,

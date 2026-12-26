@@ -17,7 +17,7 @@ Glob = Annotated[
 class Profile(Record):
     schema_version: StrictInt = Field(ge=1, le=1)
     mode: Literal["report"] = "report"
-    adapter: Literal["pytest", "jest", "go"] = "pytest"
+    adapter: Literal["pytest", "jest", "go", "jest-ts"] = "pytest"
     protected_paths: Annotated[tuple[Glob, ...], Field(max_length=64)] = ()
 
 

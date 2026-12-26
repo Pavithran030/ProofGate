@@ -1,5 +1,11 @@
 # Implementation status
 
+## P7 language coverage development, 26 December 2026
+
+The classifier identifies common languages by file extension. Replay plans and JSON reports carry the Git change inventory, and Markdown lists up to twenty changed files. The experimental `jest-ts` profile connects TypeScript and TSX test selection to the existing four-way Jest replay, guest dispatch and structured matcher outcomes. Configuration and report schemas include the new profile. Older reports can omit the inventory. The fixed Babel configuration performs transpilation inside the worker. Type checking and TypeScript source-line coverage remain outside this profile.
+
+Changes span the classifier, config, replay planner, verification reports, schemas, guest supervisor and Jest runner. The README and worker guide document setup and supported scope. Synthetic Git and adapter tests cover TypeScript planning, missing infrastructure, TSX result normalization and mixed-language review. All four prescribed checks exited 0 on Windows. Pytest reported 98 passed and five skipped, including the new opt-in TypeScript VM fixture. No TypeScript guest run was performed. The next gate is a rebuilt, reviewed offline bundle and live fixture execution on an approved Linux/KVM worker. Additional languages currently receive file inventory and manual review.
+
 ## Release guidance, 24 December 2026
 
 The release preparation branch reached main in PR #1 at `34aea51`. The new [release runbook](releasing.md), linked from CONTRIBUTING.md, recommends a GitHub-only advisory beta. The current PyPI name identifies an unrelated project. The next release PR should address GitHub prerelease labeling and finalize the changelog. Hosted CI evidence, the updated worker validation, independent isolation review and fork PR validation remain open.

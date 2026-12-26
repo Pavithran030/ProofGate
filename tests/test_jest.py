@@ -12,7 +12,10 @@ from proofgate.sandbox.qemu import QemuBackend
 from proofgate.verification import verify
 
 
-def test_guest_normalization(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("adapter", "suite"), [("jest", "calc.test.js"), ("jest-ts", "calc.test.tsx")]
+)
+def test_guest_normalization(tmp_path: Path, adapter: str, suite: str) -> None:
     normalize = run_path(
         str(Path(__file__).resolve().parents[1] / "worker" / "jest_runner.py")
     )["normalize"]
@@ -26,19 +29,52 @@ def test_guest_normalization(tmp_path: Path) -> None:
         "numRuntimeErrorTestSuites": 0,
         "numTotalTests": 1,
         "numFailedTests": 1,
-        "testResults": [
-            {"name": str(tmp_path / "calc.test.js"), "assertionResults": [case]}
-        ],
+        "testResults": [{"name": str(tmp_path / suite), "assertionResults": [case]}],
     }
-    assert normalize(report, tmp_path, 1) == (
+    assert normalize(report, tmp_path, 1, adapter) == (
         1,
-        [{"test_id": "calc.test.js::math handles zero", "status": "ASSERTION_FAIL"}],
+        [{"test_id": f"{suite}::math handles zero", "status": "ASSERTION_FAIL"}],
     )
     case["failureDetails"] = []
-    assert normalize(report, tmp_path, 1)[1][0]["status"] == "RUNTIME_ERROR"
+    assert normalize(report, tmp_path, 1, adapter)[1][0]["status"] == "RUNTIME_ERROR"
     report["numRuntimeErrorTestSuites"] = 1
     with pytest.raises(ValueError):
-        normalize(report, tmp_path, 1)
+        normalize(report, tmp_path, 1, adapter)
+
+
+def test_typescript_plan_and_mixed_language_review(tmp_path: Path) -> None:
+    fixture_git(tmp_path, "init", "--template=")
+    files = {".proofgate.yml": ("100644", "schema_version: 1\nadapter: jest-ts")}
+    base = revision(tmp_path, files)
+    files.update(
+        {
+            "a.ts": ("100644", "export const a = 1"),
+            "a.test.tsx": ("100644", "test()"),
+        }
+    )
+    head = revision(tmp_path, files, base)
+    report = verify(tmp_path, base, head, "fix: issue", None)
+    assert report.adapter == "jest-ts" and report.candidates == ("a.test.tsx",)
+    assert "WORKER_UNAVAILABLE" in report.integrity_flags
+    for path in ("lib.py", "lib.rs", "Lib.java"):
+        files[path] = ("100644", "fixture")
+    mixed = revision(tmp_path, files, base)
+    report = verify(tmp_path, base, mixed, "fix: issue", None)
+    assert report.classification.kind == "MIXED" and not report.runs
+    assert {c.new_path for c in report.changes} == {
+        "lib.py",
+        "lib.rs",
+        "Lib.java",
+        "a.ts",
+        "a.test.tsx",
+    }
+    assert report.class_aware.verdict == "INCONCLUSIVE"
+    assert {
+        "language:Python",
+        "language:TypeScript",
+        "language:Rust",
+        "language:Java",
+    } <= set(report.classification.reasons)
 
 
 def test_js_overlay_limits() -> None:

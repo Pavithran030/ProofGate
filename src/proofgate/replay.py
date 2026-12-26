@@ -39,9 +39,21 @@ def snapshot(
     return files
 
 
+SOURCE_SUFFIXES = {
+    "pytest": (".py",),
+    "go": (".go",),
+    "jest": (".js",),
+    "jest-ts": (".js", ".ts", ".tsx"),
+}
+
+
 def test_file(path: str, adapter: str = "pytest") -> bool:
     if adapter == "go":
         return path.endswith("_test.go")
+    if adapter == "jest-ts":
+        return path.endswith(
+            (".test.ts", ".spec.ts", ".test.tsx", ".spec.tsx", ".test.js", ".spec.js")
+        )
     if adapter == "jest":
         return path.endswith((".test.js", ".spec.js"))
     name = path.rsplit("/", 1)[-1]
@@ -112,7 +124,7 @@ def plan(
     changed = {p for p in base.keys() | head.keys() if base.get(p) != head.get(p)}
     selectors = []
     flags = set()
-    if adapter == "jest" and any(
+    if adapter in {"jest", "jest-ts"} and any(
         not test_file(p, adapter)
         and ("__tests__" in p.split("/") or ".test." in p or ".spec." in p)
         for p in base.keys() | head.keys()
@@ -124,14 +136,14 @@ def plan(
         flags.add("UNSUPPORTED_GO_WORKSPACE")
     for path in changed:
         if path in head and test_file(path, adapter):
-            if adapter == "jest" and re.search(
+            if adapter in {"jest", "jest-ts"} and re.search(
                 rb"\b(?:fit|fdescribe|xit|xdescribe)\s*\(|\b(?:it|test|describe)\s*\.\s*(?:only|skip|todo)\b",
                 head[path].data,
             ):
                 flags.add("JEST_TEST_SELECTION_CHANGED")
             if path not in base:
                 selectors.append(path)
-            elif adapter in {"jest", "go"}:
+            elif adapter in {"jest", "jest-ts", "go"}:
                 selectors.append(path)
                 flags.add("EXISTING_TEST_EDITED")
             else:

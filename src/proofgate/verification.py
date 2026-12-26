@@ -11,7 +11,7 @@ from pydantic import Field, ValidationError
 
 from proofgate.classifier import Classification, classify
 from proofgate.config import load_profile, parse_profile
-from proofgate.git import InventoryError, open_objects
+from proofgate.git import FileChange, InventoryError, open_objects
 from proofgate.models import (
     COLLECTION_FAILURES,
     Digest,
@@ -21,19 +21,20 @@ from proofgate.models import (
     Revisions,
 )
 from proofgate.policy import Decision, evaluate
-from proofgate.replay import changed_lines, plan, snapshot, test_file
+from proofgate.replay import SOURCE_SUFFIXES, changed_lines, plan, snapshot, test_file
 from proofgate.sandbox.base import RawRun
 from proofgate.sandbox.qemu import QemuBackend
 
 
 class Results(Record):
-    adapter: Literal["pytest", "jest", "go"] = "pytest"
+    adapter: Literal["pytest", "jest", "go", "jest-ts"] = "pytest"
     tests: Annotated[tuple[Outcome, ...], Field(max_length=10000)]
     coverage: dict[str, tuple[tuple[int, ...], tuple[int, ...]]] | None = None
 
 
 class Report(Record):
-    adapter: Literal["pytest", "jest", "go"] = "pytest"
+    changes: tuple[FileChange, ...] = ()
+    adapter: Literal["pytest", "jest", "go", "jest-ts"] = "pytest"
     schema_version: Literal[1] = 1
     tool_version: Literal["0.1.0.dev0", "0.1.0a1", "0.1.0"] = "0.1.0"
     trust_level: Literal["untrusted"] = "untrusted"
@@ -137,10 +138,11 @@ def observe(
 
 
 class ReplayPlan(Record):
+    changes: tuple[FileChange, ...] = ()
     schema_version: Literal[1] = 1
     revisions: Revisions
     config_digest: Digest
-    adapter: Literal["pytest", "jest", "go"]
+    adapter: Literal["pytest", "jest", "go", "jest-ts"]
     classification: Classification
     candidates: tuple[str, ...]
     integrity_flags: tuple[str, ...]
@@ -179,9 +181,7 @@ def prepare(
                 paths = [
                     p
                     for p in proposed
-                    if p.endswith(
-                        {"pytest": ".py", "jest": ".js", "go": ".go"}[profile.adapter]
-                    )
+                    if p.endswith(SOURCE_SUFFIXES[profile.adapter])
                     and not test_file(p, profile.adapter)
                     and not p.startswith("tests/")
                     and proposed[p] != base.get(p)
@@ -199,6 +199,7 @@ def prepare(
                 flags += ("SNAPSHOT_UNAVAILABLE",)
     cells: tuple[Literal["BB", "HH", "HB", "BH"], ...] = ("BB", "HH", "HB", "BH")
     return ReplayPlan(
+        changes=tuple(changes),
         revisions=revisions,
         config_digest=digest,
         adapter=profile.adapter,
@@ -272,6 +273,7 @@ def verify(
     runs = tuple(observations)
     args = (classification.kind, candidates, flags, runs, replay.required_repeats)
     return Report(
+        changes=replay.changes,
         adapter=replay.adapter,
         revisions=revisions,
         config_digest=digest,
@@ -318,6 +320,20 @@ def markdown(report: Report) -> str:
             f"| {policy} | {decision.verdict} | {escape(decision.reason)} "
             f"| {escape(decision.remediation)} |"
         )
+    languages = [
+        reason.removeprefix("language:")
+        for reason in report.classification.reasons
+        if reason.startswith("language:")
+    ]
+    if languages:
+        rows.extend(["", "Changed languages: " + ", ".join(map(escape, languages))])
+    if report.changes:
+        rows.extend(["", f"**Changed files ({len(report.changes)})**", ""])
+        for change in report.changes[:20]:
+            paths = dict.fromkeys(p for p in (change.old_path, change.new_path) if p)
+            rows.append(f"- {escape(change.status)} " + " → ".join(map(escape, paths)))
+        if len(report.changes) > 20:
+            rows.append("See the JSON report for the complete file inventory.")
     for label, values in (
         ("Integrity flags", report.integrity_flags),
         ("Candidate test paths", report.candidates),

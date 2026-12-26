@@ -18,7 +18,8 @@
       "enum": [
         "pytest",
         "jest",
-        "go"
+        "go",
+        "jest-ts"
       ],
       "title": "Adapter",
       "type": "string"
