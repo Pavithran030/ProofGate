@@ -43,6 +43,11 @@ def test_action_passes_untrusted_inputs_only_through_environment() -> None:
     assert "${{" not in step["run"]
     assert step["env"]["WORKER"] == "${{ inputs.worker }}"
     assert '--worker "$WORKER"' in step["run"]
+    assert step["env"]["PR_REPOSITORY"] == "${{ inputs.repository }}"
+    assert step["env"]["PR_NUMBER"] == "${{ inputs.pr-number }}"
+    assert '--repository="$PR_REPOSITORY"' in step["run"]
+    assert '--pr-number="$PR_NUMBER"' in step["run"]
+    assert action["outputs"]["review"]["value"] == "${{ steps.verify.outputs.review }}"
 
 
 def test_all_published_schemas_match_models() -> None:

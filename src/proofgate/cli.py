@@ -12,7 +12,14 @@ from proofgate.config import load_profile
 from proofgate.git import InventoryError, open_objects
 from proofgate.models import Observation
 from proofgate.sandbox.qemu import local_prerequisites
-from proofgate.verification import Report, atomic_write, markdown, prepare, verify
+from proofgate.verification import (
+    Report,
+    ReviewContext,
+    atomic_write,
+    markdown,
+    prepare,
+    verify,
+)
 
 MAX_BYTES = 1_048_576
 
@@ -55,6 +62,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     verify_cmd.add_argument("--head", required=True)
     verify_cmd.add_argument("--title", default="")
     verify_cmd.add_argument(
+        "--repository", help="GitHub repository identity OWNER/REPO"
+    )
+    verify_cmd.add_argument("--pr-number", type=int, help="GitHub pull request number")
+    verify_cmd.add_argument(
         "--worker", type=Path, help="operator-owned QEMU bundle directory"
     )
     verify_cmd.add_argument("--output", type=Path)
@@ -80,10 +91,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (ValueError, OSError, sqlite3.Error):
             parser.exit(3, "benchmark input, campaign or output unavailable\n")
     if args.command == "verify":
+        if args.pr_number is not None and args.repository is None:
+            parser.error("--pr-number requires --repository")
+        try:
+            review = (
+                ReviewContext(
+                    repository=args.repository, number=args.pr_number, title=args.title
+                )
+                if args.repository is not None
+                else None
+            )
+        except ValueError:
+            parser.error("invalid review identity")
         try:
             if args.dry_run:
                 replay, _ = prepare(
-                    args.repo, args.base, args.head, args.title, config=args.config
+                    args.repo,
+                    args.base,
+                    args.head,
+                    args.title,
+                    config=args.config,
+                    review=review,
                 )
                 payload = replay.model_dump_json(indent=2)
                 if args.output is None:
@@ -100,6 +128,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.title,
                 args.worker,
                 config=args.config,
+                review=review,
             )
             atomic_write(
                 args.output, (report.model_dump_json(indent=2) + "\n").encode()

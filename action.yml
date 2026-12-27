@@ -13,6 +13,12 @@ inputs:
   title:
     description: Optional pull request title hint
     default: ''
+  repository:
+    description: Optional GitHub repository identity OWNER/REPO
+    default: ''
+  pr-number:
+    description: Optional GitHub pull request number
+    default: ''
   worker:
     description: >-
       Optional absolute path to an operator-owned QEMU worker bundle on a trusted,
@@ -23,6 +29,9 @@ outputs:
   report:
     description: Local report file for this job
     value: ${{ steps.verify.outputs.report }}
+  review:
+    description: Local Markdown review for this job
+    value: ${{ steps.verify.outputs.review }}
 runs:
   using: composite
   steps:
@@ -33,11 +42,19 @@ runs:
         BASE: ${{ inputs.base }}
         HEAD: ${{ inputs.head }}
         PR_TITLE: ${{ inputs.title }}
+        PR_REPOSITORY: ${{ inputs.repository }}
+        PR_NUMBER: ${{ inputs.pr-number }}
         WORKER: ${{ inputs.worker }}
       run: |
         cd "$GITHUB_ACTION_PATH"
         result="$(mktemp "$RUNNER_TEMP/proofgate.XXXXXXXX.json")"
         args=(verify --repo "$REPO" --base "$BASE" --head "$HEAD" --title="$PR_TITLE" --output "$result")
+        if [ -n "$PR_REPOSITORY" ]; then
+          args+=(--repository="$PR_REPOSITORY")
+        fi
+        if [ -n "$PR_NUMBER" ]; then
+          args+=(--pr-number="$PR_NUMBER")
+        fi
         if [ -n "$WORKER" ]; then
           case "$WORKER" in
             /*) args+=(--worker "$WORKER") ;;
@@ -47,8 +64,11 @@ runs:
         code=0
         uv run --locked --no-dev proofgate "${args[@]}" || code=$?
         if [ -s "$result" ]; then
-          uv run --locked --no-dev proofgate report "$result" >> "$GITHUB_STEP_SUMMARY"
+          review="$(mktemp "$RUNNER_TEMP/proofgate.XXXXXXXX.md")"
+          uv run --locked --no-dev proofgate report "$result" > "$review"
+          cat "$review" >> "$GITHUB_STEP_SUMMARY"
           echo "report=$result" >> "$GITHUB_OUTPUT"
+          echo "review=$review" >> "$GITHUB_OUTPUT"
         else
           echo "ProofGate could not produce a report (exit $code)." >> "$GITHUB_STEP_SUMMARY"
         fi

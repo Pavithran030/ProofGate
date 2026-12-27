@@ -1,6 +1,6 @@
 # ProofGate — Full Development, Research Discussion and Real-World Deployment Plan
 
-**Document status:** Proposed engineering roadmap, 17 December 2026. Existing implementation: 0.1.0a1, commit `b4ed3c9` (as described in PROJECT_GUIDE.md). Target: 0.2 through 1.0.
+**Document status:** Proposed engineering roadmap, 17 December 2026. Existing implementation: 0.1.0a1, commit `b4ed3c9` (as described in ../project-guide.md). Target: 0.2 through 1.0.
 
 ## Conversation context and research conclusions
 
@@ -781,4 +781,4 @@ The repository contains code across phases P0–P8. Acceptance still depends on 
 
 **Local verification for this guide.** Ruff lint, formatting and mypy each exited 0. The Windows `uv run pytest -q` launcher exited 1 before collection. Running `.venv\Scripts\python.exe -m pytest -q` exited 0 with 64 passed, three live VM tests skipped and a cache-write warning. The example observation validated successfully. These checks cover local behavior only.
 
-The [source specification and research references](PROJECT_SPEC.md), [phase log](docs/implementation-status.md), [worker setup](docs/sandbox.md) and [annotation codebook](docs/annotation-codebook.md) provide supporting detail.
+The [source specification and research references](../../PROJECT_SPEC.md), [phase log](../implementation-status.md), [worker setup](../sandbox.md) and [annotation codebook](../annotation-codebook.md) provide supporting detail.

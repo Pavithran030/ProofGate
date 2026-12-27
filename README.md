@@ -1,90 +1,187 @@
 # ProofGate
 
-ProofGate is a report-only CLI for reviewing pull requests. It compares immutable Git revisions, records the available test evidence, and evaluates strict and class-aware policies against the same observations. Release `0.1.0` targets a Python/`pytest` beta scope; the `jest` and `go` adapters remain **experimental**. The controller and benchmark tools work on Windows without installing a VM. Running contributor tests requires a separate Linux KVM worker. A Linux/KVM proof of concept exercised Python replay on synthetic changes. Independent worker review and a live fork PR workflow test remain open.
+**Evidence-based pull request review for GitHub repositories.**
 
-## Install and try it
+ProofGate compares committed base and head revisions, replays tests in isolated environments, and produces an advisory report explaining whether a proposed change has supporting behavioral evidence. It helps maintainers review bug fixes, detect regressions, and spot gaps in test evidence regardless of who authored the code.
 
-Use Python 3.12+ and uv from the repository root. Installing the locked runtime dependencies requires package index access or a compatible local cache.
+![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white) ![License Apache 2.0](https://img.shields.io/badge/License-Apache--2.0-blue) ![Status advisory beta](https://img.shields.io/badge/Status-advisory%20beta-orange)
+
+## Project status
+
+ProofGate is available for controlled, report-only evaluation from this repository. The `0.1.0` codebase targets a Python/pytest beta. A synthetic Python replay was demonstrated on Linux/KVM. The latest local controller checks and remaining release gates are recorded in the [implementation status](docs/implementation-status.md).
+
+| Capability | Readiness |
+| --- | --- |
+| Git comparison, classification, dry-run planning | Available on Windows and Linux |
+| JSON and Markdown reports, strict and class-aware policies | Available |
+| Python/pytest behavioral replay | Beta; approved disposable Linux/KVM worker required |
+| JavaScript (Jest), TypeScript (Jest/Babel), Go | Experimental; live adapter validation remains open |
+| GitHub Actions advisory reporting | Example workflow available; live fork PR validation pending |
+| Historical PR benchmark | Tools available; historical pilot pending |
+
+Use reports alongside normal CI and human review. Guest-generated evidence is untrusted. Required merge checks need an independently trusted evidence path and security validation.
+
+## Quick start
+
+**Requirements:** Git, Python 3.12+ and [uv](https://docs.astral.sh/uv/). Package dependencies must be accessible through an index or a compatible local cache. Use this project's checkout or its reviewed release assets because the `proofgate` name on PyPI belongs to a different project ([distribution details](docs/releasing.md)).
 
 ```sh
+git clone https://github.com/Pavithran030/ProofGate.git
+cd ProofGate
 uv sync --locked --no-dev
 uv run --no-sync proofgate --help
 uv run --no-sync proofgate validate examples/observation.json
 ```
 
-The example is synthetic. Expected output is `Valid observation (completed, 1 tests)`. This command checks one run record. The following commands produce a PR-level report:
+The last command validates a synthetic observation and prints `Valid observation (completed, 1 tests)`.
+
+### Review a pull request
+
+Use a standalone, operator-owned clone of the target repository containing the PR's full target and head commit IDs. Replace the paths and SHA placeholders with actual values. Run these commands from the ProofGate checkout.
 
 ```sh
 uv run --no-sync proofgate classify --repo /path/to/clone --base TARGET_SHA --head HEAD_SHA --title "fix: handle empty input"
-uv run --no-sync proofgate verify --dry-run --repo /path/to/clone --base TARGET_SHA --head HEAD_SHA --title "fix: handle empty input"
-uv run --no-sync proofgate verify --repo /path/to/clone --base TARGET_SHA --head HEAD_SHA --title "fix: handle empty input" --output result.json
+uv run --no-sync proofgate verify --dry-run --repo /path/to/clone --base TARGET_SHA --head HEAD_SHA --output plan.json
+```
+
+The classifier reads Git objects and identifies the type of change. The dry run records the resolved revisions, changed files, adapter, integrity flags, candidate paths and planned test runs. These steps work without a VM and exclude uncommitted changes.
+
+For behavioral evidence, prepare an approved disposable Linux/KVM worker using the [worker setup guide](docs/sandbox.md). On that machine, run from the trusted ProofGate checkout:
+
+```sh
+uv run --no-sync proofgate doctor
+uv run --no-sync proofgate verify --repo /path/to/clone --base TARGET_SHA --head HEAD_SHA --title "fix: handle empty input" --worker /trusted/proofgate-worker --output result.json
 uv run --no-sync proofgate report result.json --format markdown
 ```
 
-The dry run prints the resolved revisions, adapter, candidate paths, integrity flags, replay cells and repeat count as JSON. Add `--output plan.json` to save the plan. Planning reads Git objects locally and requires no worker. A verdict is produced by the subsequent verification step.
+To identify a particular GitHub PR in its review and save a readable Markdown file, provide its repository and number. The PR identity is supplied metadata; the immutable comparison uses the target and head SHAs.
 
-Supply full commit IDs from a standalone, operator-owned clone. `--base` is the target commit recorded for the PR. Local changes in the working tree do not enter the comparison. Without a worker, eligible documentation changes can be exempted and unknown changes can be referred to review. A source change requiring execution produces an inconclusive JSON report and exit 3.
+```sh
+uv run --no-sync proofgate verify --repo /path/to/clone --base TARGET_SHA --head HEAD_SHA --repository OWNER/REPO --pr-number 42 --title "fix: handle empty input" --output pr-42.json
+uv run --no-sync proofgate report pr-42.json --format markdown > pr-42-review.md
+```
 
-## Follow a change through verification
+Add `--worker /trusted/proofgate-worker` on an approved worker to perform test replay. The [example structured review](examples/pr-review.md) illustrates the output using synthetic observations.
 
-1. Git resolves a unique merge base and inventories portable paths, blob IDs, renames and file modes. Symlinks, submodules, ambiguous histories and unsafe paths can make a comparison unavailable.
-2. The classifier reads optional configuration from the target commit. File content, paths and an optional title hint determine the initial class. A protected change goes to review.
-3. The planner reads bounded Git blobs and constructs four independent snapshots. The Python adapter supports conventional tests under `tests/`. Test deletions, edits to existing test lines and changes to test helpers can require review.
-4. With `--worker /path/to/bundle`, the controller boots a fresh diskless QEMU guest for each required observation. The prototype alternates execution order across three repeats. A failed infrastructure attempt stops further execution and remains in the report.
-5. The policy compares test identities and outcomes, checks baseline preservation, and evaluates strict and class-aware requirements. Feature verification also requires stable candidate-test coverage of at least 60% of changed executable lines. The JSON report retains the line sets and outcomes used in the decision.
+Without a worker, eligible documentation changes can receive an exemption. Changes requiring execution receive an inconclusive report and exit 3. The current backend executes locally on the Linux worker.
 
-| Cell | Source | Tests | Question |
+## How it works
+
+```mermaid
+flowchart LR
+    A[Target and head Git SHAs] --> B[Diff and classification]
+    B --> C[Replay plan]
+    C --> D[Isolated test runs]
+    D --> E[Normalize evidence]
+    E --> F[Policy evaluation]
+    F --> G[JSON and Markdown report]
+```
+
+ProofGate uses the merge base as the original revision and reconstructs four test/source combinations. Each required replay uses a fresh sandbox, normally across three repeats.
+
+| Run | Source | Tests | Purpose |
 | --- | --- | --- | --- |
-| BB | Merge base | Base suite | What was passing previously? |
-| HH | Head | Head suite | What passes with the proposed change? |
-| BH | Merge base | Selected new or changed head tests | Does a candidate expose the old behavior? |
-| HB | Head | Original base suite | Did the change regress an original test? |
+| BB | Base | Base suite | Establish the original behavior |
+| HH | Head | Head suite | Check the proposed change |
+| BH | Base | Selected head tests | Check whether a candidate test exposes the old behavior |
+| HB | Head | Original base suite | Detect regressions, including those masked by edited or deleted tests |
 
-`VERIFIED` means the recorded observations satisfy the named policy. `CONTRADICTED` identifies conflicting evidence, `NO_EVIDENCE` identifies a known gap, `INCONCLUSIVE` calls for further investigation, and `EXEMPT` records a policy exemption. Guest-generated evidence is advisory. Exit 0 means reporting completed, exit 2 identifies malformed input or configuration, and exit 3 identifies an operational failure. An unavailable Git comparison can prevent a report from being created.
+For example, a bug-fix test that consistently fails its assertion against the base and passes on the head demonstrates a behavioral transition. The original tests must also preserve their passing outcomes. A class-aware feature policy can additionally use candidate-test coverage of at least 60% of changed executable lines, a provisional threshold.
 
-If pytest cannot collect candidate tests on the merge base, look for `CANDIDATE_COLLECTION_FAILED_ON_BASE` and the module-level `IMPORT_ERROR` or `COLLECTION_ERROR` in the JSON report. Rebuild older VM bundles to collect these diagnostics.
+### Report verdicts
 
-## Configure the trusted target
+| Verdict | Meaning |
+| --- | --- |
+| `VERIFIED` | The recorded evidence satisfies the named policy |
+| `CONTRADICTED` | The evidence conflicts with a policy requirement |
+| `NO_EVIDENCE` | Required evidence is known to be missing |
+| `INCONCLUSIVE` | Evidence is incomplete, ambiguous or unstable, or execution failed |
+| `EXEMPT` | The change qualifies for a policy exemption |
+
+Reports retain both policy decisions, immutable revisions, configuration digest, integrity flags, selected test identities and recorded outcomes. Exit code `0` indicates completed reporting, `2` indicates invalid input/configuration, and `3` indicates an operational failure. A Git comparison failure can prevent report creation.
+
+## Configure your repository
+
+Commit `.proofgate.yml` on the trusted target branch before reviewing PRs. The default configuration is report-only with the pytest adapter.
 
 ```yaml
 schema_version: 1
 mode: report
-protected_paths: ["docs/security/**"]
+adapter: pytest
+protected_paths:
+  - "docs/security/**"
 ```
 
-Additional globs extend built-in protection. The configuration digest appears in the report. The worker bundle is a separate trusted input. See the [worker guide](docs/sandbox.md) for its prerequisites and build procedure.
+Additional protected globs extend the built-in restrictions. See the [configuration schema](schemas/config-v1.json) for accepted fields.
 
-For a CommonJS project (**experimental**), set `adapter: jest` in the trusted profile and prepare a guest with Node.js and Jest. The adapter selects `*.test.js` and `*.spec.js`, uses structured matcher failures for bug-fix evidence, and measures changed statement lines exercised by candidate suites. Edits to existing test files require review. JSX, TypeScript, custom transforms and other Jest layouts are outside this adapter's supported scope. The default adapter remains `pytest`.
+| Adapter | Supported scope |
+| --- | --- |
+| `pytest` | Conventional Python tests under `tests/`, candidate-line coverage and assertion transitions |
+| `jest` | Experimental CommonJS `*.test.js` and `*.spec.js` suites with candidate statement coverage |
+| `jest-ts` | Experimental TypeScript/TSX and JavaScript suites transpiled through Babel in Jest's Node environment. Type checking and transformed source-line coverage require separate support. |
+| `go` | Experimental single-module projects with `*_test.go` suites. Generic test failures provide weak behavioral evidence; coverage is unavailable. |
 
-The development version also offers an experimental **TypeScript** profile. Set `adapter: jest-ts` in the application's trusted target-branch `.proofgate.yml` and prepare the [TypeScript worker](docs/sandbox.md). It supports Node-environment Jest suites named `*.test.ts`, `*.spec.ts`, their TSX equivalents, and existing JS suites. It transpiles TypeScript with Babel. Keep your normal compiler check for type errors. Feature coverage, browser environments, custom transforms and project-specific module aliases require further adapter work. TypeScript live replay still needs validation.
+Other recognized source languages receive the file inventory and manual review. Mixed-language changes, unsupported test layouts, test-helper edits and unsafe Git objects can also need review. See [worker profiles](docs/sandbox.md) for offline dependencies and setup.
 
-Reports include the Git file inventory (including both paths of a rename) for any supported Git comparison. They label common source extensions including Java, Kotlin, C, C++, C#, Rust, Swift, Ruby, PHP, Dart, Scala, shell and SQL. For those languages, reviewers get the change inventory and manual review status. Automated behavioral verification requires an implemented runner. Each trusted profile selects one runner; PRs mixing recognized source with uncovered languages go to manual review. Consumers pinned to v0.1.0 receive these changes only after upgrading to a revision that includes them.
+## GitHub Actions integration
 
-Single-module Go projects (**experimental**) can select `adapter: go` to replay `*_test.go` files with an offline guest toolchain. Go reports distinguish test failures from package build failures. Assertion attribution and changed-line coverage remain unavailable for this adapter.
+The [advisory workflow](.github/workflows/proofgate-report.yml) is an example for the ProofGate repository itself. It checks out the target commit, fetches the immutable comparison objects, and invokes the [composite action](action.yml) with read-only repository permissions. The action passes the GitHub repository, PR number and title into the report, writes a Markdown job summary and returns the verification exit code.
 
-Installed wheels bundle the guest scripts under `proofgate/worker` and the JSON Schemas under `proofgate/schemas` alongside the source checkout paths `worker/` and `schemas/`.
+To see a review after the workflow runs, open the pull request in GitHub, select its **Checks** tab, then open the **ProofGate advisory** workflow run and its **Summary**. Each review presents the repository and PR links, policy verdicts and reviewer actions, comparison SHAs and configuration, change classification and file inventory, the four replay cells, recorded test findings, candidate coverage and maintainer follow-up. Review comments are deterministic advisory text in the summary. Posting comments directly on the PR discussion requires the separately validated trusted publisher described in the source specification.
 
-## Run a historical benchmark
+For another repository, adapt the example to install a reviewed ProofGate revision separately and invoke its composite action pinned to a full commit SHA. Provide the absolute path to the operator-owned target clone, full target/head SHAs and optional `repository`, `pr-number` and `title` inputs. The `report` and `review` outputs point to local JSON and Markdown files for the job. For execution, supply the absolute `worker` bundle path on an approved disposable Linux/KVM runner. The example hosted workflow does not provision a worker, so source changes needing execution can exit 3. Keep the advisory outside branch-protection requirements while hosted fork integration and evidence authenticity remain unvalidated.
 
-`bench collect` queries public GitHub metadata. Select an approved repository and date range. Inspect the page-budget flag, screen candidates, and verify the historical target/head pairs before replay. Preserve retrieval timestamps and exclusion reasons.
+## Historical benchmark
+
+ProofGate Bench supports deterministic stratified sampling, resumable SQLite replay and paired policy analysis. Use approved repositories and verify historical revision pairs before running a campaign.
 
 ```sh
-proofgate bench collect --repository OWNER/REPO --start 2025-06-01 --end 2026-11-30 --out retrieved.json
-proofgate bench sample --profile population.json --out manifest.jsonl
-proofgate bench replay --manifest manifest.jsonl --repos /path/to/clones --db pilot.sqlite --resume
-proofgate bench analyze --db pilot.sqlite --out results
+uv run --no-sync proofgate bench collect --repository OWNER/REPO --start 2025-06-01 --end 2026-11-30 --out retrieved.json
+uv run --no-sync proofgate bench sample --profile population.json --out manifest.jsonl
+uv run --no-sync proofgate bench replay --manifest manifest.jsonl --repos /path/to/clones --db pilot.sqlite --resume
+uv run --no-sync proofgate bench analyze --db pilot.sqlite --out results
 ```
 
-The sample profile is JSON with `seed`, `per_stratum` and a `candidates` array. Each reviewed candidate supplies `repository`, numeric `number`, full `target` and `head` commit IDs, `title` and `stratum`. Put each clone at `/path/to/clones/OWNER/REPO`. Add `--worker /path/to/bundle` for execution. Without it the campaign records unavailable execution. Start a separate database when comparing a different worker profile or implementation.
+The reviewed sample profile contains `seed`, `per_stratum` and a `candidates` array with repository, PR number, full target/head IDs, title and stratum. Store each clone under `/path/to/clones/OWNER/REPO`. Supply `--worker` on an approved worker for replay. Analysis exports paired verdicts, exclusions, uncertainty estimates and execution-time summaries. The historical study has no measured results yet; historical merge decisions are an imperfect proxy for correctness. See the [research codebook](docs/annotation-codebook.md).
 
-Sampling uses the supplied seed within each repository and stratum. The SQLite campaign stores the input rows and transactional results. Analysis exports paired verdicts to CSV and counts, exclusions, pending attempts and unweighted uncertainty bounds to JSON. An interrupted run can resume. A historical merge is an observed maintainer decision, not a ground-truth correctness label. No historical pilot results are claimed.
+## Repository structure
 
-## Review and analyze the pilot
+```text
+ProofGate/
+├── .github/workflows/   # CI, release and advisory reporting
+├── src/proofgate/      # CLI, Git, planning, policy and benchmark
+│   └── sandbox/        # Isolated execution backend
+├── worker/             # Guest supervisor, runners and bundle builder
+├── schemas/            # Versioned JSON contracts
+├── tests/              # Controller and opt-in VM fixtures
+├── examples/           # Synthetic observation
+├── docs/               # Setup, architecture, research and release guides
+├── action.yml          # GitHub composite action
+├── PROJECT_SPEC.md     # Source design and research references
+├── pyproject.toml      # Package metadata
+└── uv.lock             # Dependency lock
+```
 
-For an annotated study, `bench annotation-template` generates blinded review sheets and `bench score-annotations` compares independent labels with adjudicated intent. The benchmark summary includes per-class and per-repository results, weighted acceptance estimates, paired policy comparisons and observed execution times. See the [annotation codebook and statistical definitions](docs/annotation-codebook.md).
+## Development and documentation
 
-## GitHub integration
+```sh
+uv sync --locked
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy src/proofgate
+uv run pytest -q
+```
 
-The advisory workflow uses a pinned checkout action at the target SHA and fetches comparison objects. The local composite action renders its report in the job summary. The example targets public repositories and does not provision a VM. A missing worker can leave the job with exit 3. Keep the advisory outside branch-protection requirements. The integration is untested on GitHub.
+Live VM tests are opt-in and require approved isolated infrastructure. See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines.
 
-[Implementation status and actual checks](docs/implementation-status.md) · [Source specification and research references](PROJECT_SPEC.md) · [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [License (Apache-2.0)](LICENSE)
+- [Worker setup and adapter profiles](docs/sandbox.md)
+- [Implementation status and validation history](docs/implementation-status.md)
+- [Illustrated project guide (historical snapshot)](docs/project-guide.md)
+- [Source specification and research references](PROJECT_SPEC.md)
+- [Research plans](docs/research/development-plan.md) and [research report](docs/research/deep-research-report.md)
+- [Release runbook](docs/releasing.md) and [changelog](CHANGELOG.md)
+- [Security policy](SECURITY.md)
+
+## License
+
+ProofGate is released under the [Apache License 2.0](LICENSE).

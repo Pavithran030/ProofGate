@@ -324,6 +324,41 @@
       "title": "Outcome",
       "type": "object"
     },
+    "ReviewContext": {
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+          "title": "Repository",
+          "type": "string"
+        },
+        "number": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Number"
+        },
+        "title": {
+          "default": "",
+          "maxLength": 1024,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository"
+      ],
+      "title": "ReviewContext",
+      "type": "object"
+    },
     "Revisions": {
       "additionalProperties": false,
       "properties": {
@@ -354,6 +389,38 @@
   },
   "additionalProperties": false,
   "properties": {
+    "review": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReviewContext"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "planned_cells": {
+      "anyOf": [
+        {
+          "items": {
+            "enum": [
+              "BB",
+              "HH",
+              "HB",
+              "BH"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Planned Cells"
+    },
     "changes": {
       "default": [],
       "items": {

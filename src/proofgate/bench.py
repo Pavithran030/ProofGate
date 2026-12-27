@@ -19,7 +19,7 @@ from proofgate.metadata import collect
 from proofgate.models import GitSHA, Record
 from proofgate.policy import evaluate
 from proofgate.statistics import Pair, campaign_statistics
-from proofgate.verification import Report, atomic_write, verify
+from proofgate.verification import Report, ReviewContext, atomic_write, verify
 
 
 class Candidate(Record):
@@ -181,7 +181,14 @@ def replay(args: argparse.Namespace) -> None:
                 raise ValueError("invalid clone location")
             try:
                 report = verify(
-                    clone, row.target, row.head, row.title, args.worker
+                    clone,
+                    row.target,
+                    row.head,
+                    row.title,
+                    args.worker,
+                    review=ReviewContext(
+                        repository=row.repository, number=row.number, title=row.title
+                    ),
                 ).model_dump_json()
                 error = None
             except (ValueError, OSError):

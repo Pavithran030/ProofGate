@@ -195,4 +195,4 @@ The repository contains code across phases P0–P8. Acceptance still depends on 
 
 **Local verification for this guide.** Ruff lint, formatting and mypy each exited 0. The Windows `uv run pytest -q` launcher exited 1 before collection. Running `.venv\Scripts\python.exe -m pytest -q` exited 0 with 64 passed, three live VM tests skipped and a cache-write warning. The example observation validated successfully. These checks cover local behavior only.
 
-The [source specification and research references](PROJECT_SPEC.md), [phase log](docs/implementation-status.md), [worker setup](docs/sandbox.md) and [annotation codebook](docs/annotation-codebook.md) provide supporting detail.
+The [source specification and research references](../PROJECT_SPEC.md), [phase log](implementation-status.md), [worker setup](sandbox.md) and [annotation codebook](annotation-codebook.md) provide supporting detail.

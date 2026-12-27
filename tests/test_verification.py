@@ -10,6 +10,7 @@ from proofgate.models import Observation, Outcome, Revisions
 from proofgate.policy import evaluate
 from proofgate.replay import Blob, plan
 from proofgate.sandbox.qemu import _result
+from proofgate.verification import Report, ReviewContext, markdown
 
 CELLS: tuple[Literal["BB", "HH", "HB", "BH"], ...] = ("BB", "HH", "HB", "BH")
 
@@ -199,6 +200,10 @@ def test_verify_and_report(
                 head,
                 "--title",
                 "fix: issue",
+                "--repository",
+                "org/repo",
+                "--pr-number",
+                "21",
                 "--worker",
                 str(tmp_path / "missing"),
             ]
@@ -208,6 +213,7 @@ def test_verify_and_report(
     preview = json.loads(capsys.readouterr().out)
     assert preview["cells"] == ([] if path == "README.md" else ["BB", "HH", "HB"])
     assert preview["revisions"]["head_sha"] == head
+    assert preview["review"]["number"] == 21
     assert "class_aware" not in preview
     output = tmp_path / "result.json"
     assert (
@@ -222,6 +228,10 @@ def test_verify_and_report(
                 head,
                 "--title",
                 "fix: issue",
+                "--repository",
+                "org/repo",
+                "--pr-number",
+                "21",
                 "--output",
                 str(output),
             ]
@@ -230,7 +240,81 @@ def test_verify_and_report(
     )
     assert json.loads(output.read_bytes())["class_aware"]["verdict"] == verdict
     assert main(["report", str(output)]) == 0
-    assert verdict in capsys.readouterr().out
+    rendered = capsys.readouterr().out
+    assert verdict in rendered
+    assert "https://github.com/org/repo/pull/21" in rendered
+    assert "## 3. Replay execution review" in rendered
+    assert (
+        "Not planned" if path == "README.md" else "No execution observed"
+    ) in rendered
+
+
+@pytest.mark.parametrize("mode", ["fixed", "regression", "flake"])
+def test_structured_review_comments(mode: str) -> None:
+    observations = runs(mode)
+    candidates = ("tests/test_new.py",)
+    args = ("BUGFIX", candidates, (), observations, 3)
+    report = Report(
+        review=ReviewContext(
+            repository="org/repo", number=7, title="fix: <script>@user |\n## injected"
+        ),
+        planned_cells=CELLS,
+        revisions=observations[0].revisions,
+        config_digest=observations[0].config_digest,
+        worker_digest=observations[0].image_digest,
+        classification={
+            "kind": "BUGFIX",
+            "reasons": ("language:Python",),
+            "protected_paths": (),
+            "manual_review": False,
+            "conflict": False,
+        },
+        candidates=candidates,
+        integrity_flags=(),
+        required_repeats=3,
+        operational_error=False,
+        runs=observations,
+        class_aware=evaluate(*args),
+        strict=evaluate(*args, strict=True),
+    )
+    rendered = markdown(report)
+    assert "https://github.com/org/repo/pull/7" in rendered
+    assert (
+        "<script>" not in rendered
+        and "@user" not in rendered
+        and "\n## injected" not in rendered
+    )
+    assert "| BB | 3 / 3 | PASS: 3 |" in rendered
+    assert "## 4. Evidence findings" in rendered
+    assert "ASSERTION_FAIL" in rendered
+    assert "2/3 changed executable lines (66.7%)" in rendered
+    assert report.class_aware.reason.replace("_", "&#95;") in rendered
+    assert "## 5. Maintainer follow-up" in rendered
+
+
+@pytest.mark.parametrize(
+    "repo,number",
+    [("../repo", 1), ("owner/repo", 0), ("https://github.com/owner/repo", 1)],
+)
+def test_invalid_review_identity(repo: str, number: int) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(
+            [
+                "verify",
+                "--dry-run",
+                "--repo",
+                ".",
+                "--base",
+                "a" * 40,
+                "--head",
+                "b" * 40,
+                "--repository",
+                repo,
+                "--pr-number",
+                str(number),
+            ]
+        )
+    assert exc.value.code == 2
 
 
 def test_bench_resume(tmp_path: Path) -> None:

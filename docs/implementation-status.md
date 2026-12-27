@@ -1,5 +1,34 @@
 # Implementation status
 
+## P4/P5 advisory PR review presentation, 27 December 2026
+
+The verifier and dry-run planner now accept optional GitHub repository and PR identity metadata. Historical replay attaches its existing manifest identity to each report. The version-1 result schema adds optional review context and planned cells, and existing reports still load without these fields. `proofgate report` renders a structured reviewer summary covering repository and PR links, policy decisions, revision/configuration provenance, classification and candidate selection, BB/HH/BH/HB completion and outcomes, individual non-pass test identities, coverage and maintainer follow-up. The existing composite action carries metadata through environment variables and writes a Markdown job summary and local review file. The workflow retains read-only repository permissions. `examples/pr-review.md` is generated from labeled synthetic fixture observations.
+
+Files: `src/proofgate/verification.py`, `cli.py`, `bench.py`, `schemas/result-v1.json`, `action.yml`, `.github/workflows/proofgate-report.yml`, `tests/test_verification.py`, `tests/test_release_prep.py`, `README.md`, and `examples/pr-review.md`.
+
+All four prescribed checks exited 0 with the existing offline uv cache. Ruff formatting reports 32 formatted files, mypy reports 17 checked source files, and pytest reports 104 passed and five skipped. Tests cover repository identity validation, Markdown escaping, complete and missing replay, policy findings, backward-compatible result parsing and action input handling. No live GitHub PR, VM or external publication occurred.
+
+Automatic approval review rejected adding GitHub artifact upload because the JSON and Markdown may contain private repository and test evidence. The local files and existing advisory job summary are available through the controller and action. Artifact storage requires explicit authorization. The next operational gate remains a live disposable fork PR workflow and updated-worker acceptance on an approved Linux/KVM environment. Direct PR comment publication remains subject to the source specification's trusted-publisher requirements.
+
+## Repository readiness and organization, 27 December 2026
+
+Reviewed the current P7/P8 advisory beta scope against the source specification and release runbook. Local classification, dry-run planning, reporting and controlled Python replay are available. The example GitHub workflow has no configured VM and live fork validation is pending. Production enforcement, independent isolation review, updated-bundle acceptance and the historical campaign remain open.
+
+Reorganized the README, relocated historical guides, research plans and the social draft under `docs/`, removed the SHA-256-identical duplicate specification, and updated the source distribution exclusions in `pyproject.toml`. The source specification and research references remain intact. Removed generated build outputs and disposable tool caches. The development environment and offline dependency cache are retained for local development.
+
+| Check (Windows, offline uv cache) | Result |
+| --- | --- |
+| `uv run ruff check .` | Exit 0 |
+| `uv run ruff format --check .` | Exit 0, 32 files formatted |
+| `uv run mypy src/proofgate` | Exit 0, 17 source files checked |
+| `uv run pytest -q` | Exit 0, 98 passed, 5 skipped |
+| `uv lock --check --offline` | Exit 0, 19 packages resolved |
+| `uv build --offline --out-dir dist` | Exit 0, wheel and source distribution built; bundled worker/schema resources and research/archive exclusions verified |
+| `uv run --no-sync proofgate validate examples/observation.json` | Exit 0, one synthetic observation validated |
+| `uv run --no-sync proofgate doctor` | Exit 3, Linux/QEMU/KVM prerequisites unavailable |
+
+Initial uv checks exited 2 because the sandbox denied access to a cache marker. The successful checks used approved cache access. The skips include four opt-in live VM fixtures and one POSIX-only test. No new live VM, hosted GitHub or historical replay was performed. Next gate: validate the current Python bundle and security boundaries on an approved disposable worker, then exercise a disposable GitHub fork PR.
+
 ## P7 language coverage development, 26 December 2026
 
 The classifier identifies common languages by file extension. Replay plans and JSON reports carry the Git change inventory, and Markdown lists up to twenty changed files. The experimental `jest-ts` profile connects TypeScript and TSX test selection to the existing four-way Jest replay, guest dispatch and structured matcher outcomes. Configuration and report schemas include the new profile. Older reports can omit the inventory. The fixed Babel configuration performs transpilation inside the worker. Type checking and TypeScript source-line coverage remain outside this profile.
