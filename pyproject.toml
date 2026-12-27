@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "proofgate"
-version = "0.1.0"
+version = "0.2.1b1"
 description = "Report-only pull request verification using immutable Git revisions and isolated replay"
 readme = "README.md"
 license = "Apache-2.0"

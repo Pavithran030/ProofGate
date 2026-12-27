@@ -2,6 +2,14 @@
 
 All notable changes to ProofGate are documented here. This project follows semantic versioning. Versions before `1.0.0` are beta/preview releases and keep `mode: report` as the default.
 
+## [0.2.1b1] - Unreleased (advisory beta candidate)
+
+- Add repository and PR identity, structured Markdown reviews, replay progress, test findings and reviewer actions to advisory reports.
+- Add experimental TypeScript/TSX support through the `jest-ts` adapter and record the Git file inventory for supported comparisons.
+- Align package, lockfile, report version and result schema with the intended `v0.2.1-beta.1` tag. Existing report versions remain readable.
+
+The `v0.2.1-beta` build failed because its package metadata still declared `0.1.0`. The new candidate retains report-only scope. Hosted fork validation and updated Linux/KVM acceptance remain open.
+
 ## [0.1.0] - Unreleased (Python-only beta preparation)
 
 Prepared locally on branch `release/v0.1.0-prep`; not yet tagged or published. Live QEMU/KVM isolation validation, GitHub fork PR integration testing, and the historical PR benchmark pilot remain open gates.

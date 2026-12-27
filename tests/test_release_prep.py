@@ -4,6 +4,7 @@ import os
 import runpy
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -83,7 +84,7 @@ def test_report_tool_version_backwards_compatibility() -> None:
         "class_aware": evaluate("DOCS", (), (), (), 3).model_dump(),
         "strict": evaluate("DOCS", (), (), (), 3, strict=True).model_dump(),
     }
-    assert Report.model_validate_json(json.dumps(base)).tool_version == "0.1.0"
+    assert Report.model_validate_json(json.dumps(base)).tool_version == "0.2.1b1"
     for prior in ("0.1.0.dev0", "0.1.0a1", "0.1.0"):
         assert (
             Report.model_validate_json(
@@ -93,6 +94,21 @@ def test_report_tool_version_backwards_compatibility() -> None:
         )
     with pytest.raises(ValidationError):
         Report.model_validate_json(json.dumps({**base, "tool_version": "9.9.9"}))
+
+
+def test_release_version_matches_package_and_lock() -> None:
+    package = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+        "project"
+    ]
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    locked = next(
+        entry for entry in lock["package"] if entry["name"] == package["name"]
+    )
+    assert (
+        package["version"]
+        == locked["version"]
+        == Report.model_fields["tool_version"].default
+    )
 
 
 @pytest.mark.parametrize(

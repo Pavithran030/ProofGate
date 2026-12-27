@@ -54,7 +54,7 @@ class Report(Record):
     changes: tuple[FileChange, ...] = ()
     adapter: Literal["pytest", "jest", "go", "jest-ts"] = "pytest"
     schema_version: Literal[1] = 1
-    tool_version: Literal["0.1.0.dev0", "0.1.0a1", "0.1.0"] = "0.1.0"
+    tool_version: Literal["0.1.0.dev0", "0.1.0a1", "0.1.0", "0.2.1b1"] = "0.2.1b1"
     trust_level: Literal["untrusted"] = "untrusted"
     revisions: Revisions
     config_digest: Digest

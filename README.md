@@ -8,7 +8,7 @@ ProofGate compares committed base and head revisions, replays tests in isolated 
 
 ## Project status
 
-ProofGate is available for controlled, report-only evaluation from this repository. The `0.1.0` codebase targets a Python/pytest beta. A synthetic Python replay was demonstrated on Linux/KVM. The latest local controller checks and remaining release gates are recorded in the [implementation status](docs/implementation-status.md).
+ProofGate is available for controlled, report-only evaluation from this repository. The `0.2.1b1` candidate targets a Python/pytest beta. A synthetic Python replay was demonstrated on Linux/KVM. The latest local controller checks and remaining release gates are recorded in the [implementation status](docs/implementation-status.md).
 
 | Capability | Readiness |
 | --- | --- |

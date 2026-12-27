@@ -1,8 +1,8 @@
-# Releasing ProofGate 0.1.0
+# Releasing ProofGate 0.2.1 beta.1
 
 **Recommended first distribution:** a GitHub Release marked **Pre-release**, with a downloadable wheel for a controlled Python/pytest advisory beta. Keep registry publishing disabled. Reserve production enforcement for a separate security decision.
 
-The preparation branch was merged in PR #1. The starting point for this guide is `main` at `34aea51990f663b05bac77be8a4564d7b5a56b03`. The local tag list contained `v0.1.0-alpha.1` on 24 December 2026. Check the remote tags again before cutting a release.
+The `v0.2.1-beta` tag encountered a version mismatch during its build. The corrected candidate uses package version `0.2.1b1` and Git tag `v0.2.1-beta.1`. Check the remote tags before creating the new tag and preserve existing tag history.
 
 ## 1. Decide what users receive
 
@@ -11,7 +11,7 @@ The preparation branch was merged in PR #1. The starting point for this guide is
 | Controller | Git revision comparison, change classification, dry-run planning, strict and class-aware decisions, JSON and Markdown reports | Python 3.12+ and Git. Planning and reporting work on Windows. |
 | Worker | Scripts to assemble the guest and replay base/head combinations with pytest | An approved disposable Linux/KVM worker, reviewed kernel, guest filesystem and offline dependencies. The wheel includes scripts and schemas. Operators supply the boot artifacts. |
 | GitHub integration | Composite action and advisory PR summary | The supplied workflow has no worker configured. A source change that needs execution can yield an inconclusive report and exit 3. |
-| Benchmark and other adapters | Sampling, replay and analysis tools. Jest and Go adapters are experimental. | Report historical results only after running and documenting the study. |
+| Benchmark and other adapters | Sampling, replay and analysis tools. JavaScript/Jest, TypeScript and Go adapters are experimental. | Report historical results only after running and documenting the study. |
 
 A maintainer may use the report to review a change. Guest code can fabricate its own test results. Keep the advisory job outside required branch checks. See the [security policy](../SECURITY.md) and [worker guide](sandbox.md).
 
@@ -19,7 +19,7 @@ A maintainer may use the report to review a change. Guest code can fabricate its
 
 Use a short-lived branch from up-to-date `main`. Review these items together before choosing the final commit.
 
-1. **Resolve the GitHub release label.** The package and report already use `0.1.0`. The current workflow checks tag/package version parity and only passes `--prerelease` for tags containing a hyphen. For the proposed GitHub beta, update the release job to explicitly mark `v0.1.0` as a prerelease. Simply pushing that tag today creates an ordinary GitHub Release if the build passes. Appending `-beta.1` alone would fail the package-version check.
+1. **Check tag and package version parity.** `v0.2.1-beta.1` normalizes to `0.2.1b1` under Python version parsing. The package metadata, lockfile, and report default use that version. The workflow recognizes the hyphenated tag as a GitHub prerelease.
 2. **Choose the distribution channel.** In repository Actions variables, verify that `ENABLE_PYPI_PUBLISH` is unset or false. Both registry jobs use that switch. For a plain version tag, enabling it schedules TestPyPI and then PyPI. The GitHub Release job runs independently once the build succeeds.
 3. **Finalize the changelog.** Replace the unreleased heading with the approved date. Describe the user-visible fixes, supported platforms, worker prerequisites, experimental adapters and remaining limitations. Link to the exact hosted CI and live validation runs when available.
 4. **Review the release contents.** Confirm package metadata, lockfile, report version compatibility, schema parity, Apache-2.0 license, disclosure instructions, wheel contents and sdist exclusions. Record the dependency audit and software bill of materials called for by the source specification. The current tag workflow builds the wheel, sdist and checksum file; it does not generate those audit records.
@@ -59,7 +59,7 @@ Merge the finalization PR. Select the **full reviewed merge SHA that passed the 
 
 ```powershell
 git fetch origin main --tags
-git ls-remote --tags origin refs/tags/v0.1.0
+git ls-remote --tags origin refs/tags/v0.2.1-beta.1
 git log -1 --format="%H %s" origin/main
 git status --short --branch
 ```
@@ -68,27 +68,27 @@ Stop if the tag exists, if a Git command fails, or if the commit differs from th
 
 ```powershell
 $releaseCommit = 'REPLACE_WITH_APPROVED_FULL_MERGE_SHA'
-git tag -a v0.1.0 $releaseCommit -m "ProofGate 0.1.0 Python advisory beta"
+git tag -a v0.2.1-beta.1 $releaseCommit -m "ProofGate 0.2.1 beta.1 advisory release"
 if ($LASTEXITCODE -ne 0) { throw 'Tag creation failed' }
-git push origin refs/tags/v0.1.0
+git push origin refs/tags/v0.2.1-beta.1
 ```
 
 The tag push triggers **Release ProofGate**. Watch the build, clean-install smoke test, upload and GitHub release jobs. Confirm that both registry jobs are skipped for this release. Record the workflow URL, tag SHA target and release URL.
 
 ## 5. Verify what a user downloads
 
-The GitHub release should display **Pre-release** and contain `proofgate-0.1.0-py3-none-any.whl`, `proofgate-0.1.0.tar.gz` and `SHA256SUMS`. From a fresh directory, download all three assets from the approved release. With Python 3.12 and uv on Windows:
+The GitHub release should display **Pre-release** and contain `proofgate-0.2.1b1-py3-none-any.whl`, `proofgate-0.2.1b1.tar.gz` and `SHA256SUMS`. From a fresh directory, download all three assets from the approved release. With Python 3.12 and uv on Windows:
 
 ```powershell
 Get-Content .\SHA256SUMS
-Get-FileHash -Algorithm SHA256 .\proofgate-0.1.0-py3-none-any.whl, .\proofgate-0.1.0.tar.gz
+Get-FileHash -Algorithm SHA256 .\proofgate-0.2.1b1-py3-none-any.whl, .\proofgate-0.2.1b1.tar.gz
 ```
 
 Compare each digest with the matching filename in the manifest. On Linux, use `sha256sum --check SHA256SUMS`. After both match, smoke-test the downloaded wheel with the example from the tagged source checkout.
 
 ```powershell
 uv venv --python 3.12 .release-smoke
-uv pip install --python .\.release-smoke\Scripts\python.exe .\proofgate-0.1.0-py3-none-any.whl
+uv pip install --python .\.release-smoke\Scripts\python.exe .\proofgate-0.2.1b1-py3-none-any.whl
 & .\.release-smoke\Scripts\proofgate.exe --help
 & .\.release-smoke\Scripts\proofgate.exe validate C:\path\to\tagged-checkout\examples\observation.json
 ```

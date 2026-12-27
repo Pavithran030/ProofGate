@@ -1,5 +1,23 @@
 # Implementation status
 
+## P8 beta release version correction, 27 December 2026
+
+The user reported that the GitHub release job for `v0.2.1-beta` failed its tag/package parity assertion. That tag points to `4d826a3`, whose package version is `0.1.0`. The corrected local candidate uses PEP 440 version `0.2.1b1`, matching the new proposed tag `v0.2.1-beta.1`. Updated `pyproject.toml`, `uv.lock`, `src/proofgate/verification.py`, `schemas/result-v1.json`, `tests/test_release_prep.py`, `README.md`, `CHANGELOG.md` and `docs/releasing.md`. Existing report versions remain accepted. A regression test checks the package, lockfile and report version against one another. Existing Git tags were preserved and no new tag, push or publication occurred.
+
+| Check (offline Windows environment) | Result |
+| --- | --- |
+| `uv lock --check --offline` | Exit 0, 19 packages resolved |
+| Tag parity check from `.github/workflows/release.yml` with `TAG_NAME=v0.2.1-beta.1` | Exit 0, verified `0.2.1-beta.1 == 0.2.1b1` |
+| `uv run ruff check .` | Exit 0 |
+| `uv run ruff format --check .` | Exit 0, 32 files formatted |
+| `uv run mypy src/proofgate` | Exit 0, 17 source files checked |
+| `uv run pytest -q` | Exit 0, 105 passed, 5 skipped |
+| `uv build --offline --out-dir dist` | Exit 0, `proofgate-0.2.1b1` wheel and sdist built |
+| Installed distribution/version, bundled wheel schema and worker resource check | Exit 0 |
+| Installed CLI validation of `examples/observation.json` | Exit 0 |
+
+Next step: review the corrected candidate, qualify it in hosted CI and the approved isolated worker/fork environments, then create the new tag on the approved revision. Keep registry publishing disabled. The tag assertion fix does not complete the independent isolation, updated worker, hosted integration or historical pilot gates.
+
 ## P4/P5 advisory PR review presentation, 27 December 2026
 
 The verifier and dry-run planner now accept optional GitHub repository and PR identity metadata. Historical replay attaches its existing manifest identity to each report. The version-1 result schema adds optional review context and planned cells, and existing reports still load without these fields. `proofgate report` renders a structured reviewer summary covering repository and PR links, policy decisions, revision/configuration provenance, classification and candidate selection, BB/HH/BH/HB completion and outcomes, individual non-pass test identities, coverage and maintainer follow-up. The existing composite action carries metadata through environment variables and writes a Markdown job summary and local review file. The workflow retains read-only repository permissions. `examples/pr-review.md` is generated from labeled synthetic fixture observations.
