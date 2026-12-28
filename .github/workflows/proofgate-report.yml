@@ -1,7 +1,12 @@
+# ProofGate's own repository workflow. For another repository, use
+# examples/github-workflow.yml with the self-contained external action.
 name: ProofGate advisory
 on: pull_request
 permissions:
   contents: read
+concurrency:
+  group: proofgate-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   report:
     runs-on: ubuntu-latest
@@ -12,16 +17,15 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
           persist-credentials: false
+      # This self-repository workflow also supports older trusted base revisions.
       - name: Install trusted controller
         run: |
           python3 -m pip install uv==0.11.8
           uv sync --locked --no-dev --python 3.12
       - name: Fetch immutable comparison objects
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
           git fetch --no-tags --no-recurse-submodules origin "refs/pull/$PR_NUMBER/head"

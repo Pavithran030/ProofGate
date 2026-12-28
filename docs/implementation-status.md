@@ -1,5 +1,22 @@
 # Implementation status
 
+## P5 self-contained consumer action, 28 December 2026
+
+An external PR workflow reported successful uv installation followed by `No pyproject.toml found`. The self-repository workflow had been reused in a consuming repository, so its `uv sync` targeted that repository and its local `./` action path. The new consumer template (`examples/github-workflow.yml`) invokes the external action pinned to a reviewed full SHA. The composite action (`action.yml`) creates its own runner environment, installs pinned uv, and syncs the locked ProofGate project using its action directory. The consumer needs no checkout or Python package metadata. The self-repository workflow retains the trusted base checkout and explicit inputs for compatibility with earlier base revisions.
+
+`src/proofgate/github_action.py` adds automatic GitHub.com `pull_request` acquisition into a fresh temporary object store. It validates metadata, fetches immutable target/head objects with bounded Git commands, supports a pull-ref fallback for fork commits, checks the fetched SHAs, and keeps the read-only job token only in the Git acquisition environment. It removes the temporary clone and uses the existing verifier and renderer. The manual local-clone inputs remain supported. The action emits local JSON/Markdown, verdict and verification code. Expected missing-worker evidence produces an `INCONCLUSIVE` advisory summary with code 3 and a successful action step; genuine setup, input, acquisition and configured-worker failures retain their failure status and diagnostic summary. No target code is executed outside the existing sandbox. The README documents the consumer template, pinning and troubleshooting.
+
+| Check | Result |
+| --- | --- |
+| `uv run ruff check .` | Exit 0 |
+| `uv run ruff format --check .` | Exit 0, 34 files formatted |
+| `uv run mypy src/proofgate` | Exit 0, 18 source files checked |
+| `uv run pytest -q` | Exit 0, 119 passed, 5 skipped |
+| Workflow YAML parse and Bash `-n` | Exit 0 |
+| Fresh environment outside the ProofGate checkout, synthetic consumer without `pyproject.toml` | Offline attempt exit 1, missing locked `pydantic-core` wheel; approved package-index retry exit 0, installed seven runtime packages and rendered the advisory review from the isolated controller |
+
+Regression cases in `tests/test_github_action.py` and `tests/test_release_prep.py` cover non-Python-repository setup, local clones, missing worker, invalid profile, unavailable worker or revision, malformed event inputs, fork fallback, stale SHA rejection, acquisition timeout and safe action inputs. The fetch calls were mocked or used test-owned local Git fixtures; no live GitHub PR, external repository checkout, VM or publication occurred. Next gate: publish the reviewed action commit after owner approval, pin its full SHA in the external template and verify a disposable same-repository and fork PR on GitHub. Security-sensitive required checks remain outside the advisory scope.
+
 ## P8 beta release version correction, 27 December 2026
 
 The user reported that the GitHub release job for `v0.2.1-beta` failed its tag/package parity assertion. That tag points to `4d826a3`, whose package version is `0.1.0`. The corrected local candidate uses PEP 440 version `0.2.1b1`, matching the new proposed tag `v0.2.1-beta.1`. Updated `pyproject.toml`, `uv.lock`, `src/proofgate/verification.py`, `schemas/result-v1.json`, `tests/test_release_prep.py`, `README.md`, `CHANGELOG.md` and `docs/releasing.md`. Existing report versions remain accepted. A regression test checks the package, lockfile and report version against one another. Existing Git tags were preserved and no new tag, push or publication occurred.

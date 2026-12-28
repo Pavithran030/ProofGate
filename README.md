@@ -125,11 +125,45 @@ Other recognized source languages receive the file inventory and manual review. 
 
 ## GitHub Actions integration
 
-The [advisory workflow](.github/workflows/proofgate-report.yml) is an example for the ProofGate repository itself. It checks out the target commit, fetches the immutable comparison objects, and invokes the [composite action](action.yml) with read-only repository permissions. The action passes the GitHub repository, PR number and title into the report, writes a Markdown job summary and returns the verification exit code.
+Use the [consumer workflow template](examples/github-workflow.yml) in another GitHub repository. Copy it to `.github/workflows/proofgate-report.yml` and replace `REVIEWED_FULL_COMMIT_SHA` with the full commit ID of a reviewed ProofGate revision containing the self-contained action. The SHA must exist in the ProofGate GitHub repository.
+
+```yaml
+name: ProofGate advisory
+on: pull_request
+permissions:
+  contents: read
+concurrency:
+  group: proofgate-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: Pavithran030/ProofGate@REVIEWED_FULL_COMMIT_SHA
+```
+
+The [composite action](action.yml) installs its pinned uv and locked controller in a private runner environment using ProofGate's own `pyproject.toml` and `uv.lock`. The consuming repository can use any language and does not need Python project metadata. The action uses the read-only job token to fetch the event's immutable target and PR head into a fresh temporary Git object store, including fork heads when the pull ref is available. It checks the fetched SHAs and deletes the temporary clone after verification. Contributor code is only executed inside an explicitly configured worker.
+
+Commit an optional `.proofgate.yml` on the target branch to select the supported adapter and protected paths. Without one, the default pytest profile applies. The action works on GitHub.com `pull_request` events on Linux runners. Fork approval and repository Actions settings still apply.
 
 To see a review after the workflow runs, open the pull request in GitHub, select its **Checks** tab, then open the **ProofGate advisory** workflow run and its **Summary**. Each review presents the repository and PR links, policy verdicts and reviewer actions, comparison SHAs and configuration, change classification and file inventory, the four replay cells, recorded test findings, candidate coverage and maintainer follow-up. Review comments are deterministic advisory text in the summary. Posting comments directly on the PR discussion requires the separately validated trusted publisher described in the source specification.
 
-For another repository, adapt the example to install a reviewed ProofGate revision separately and invoke its composite action pinned to a full commit SHA. Provide the absolute path to the operator-owned target clone, full target/head SHAs and optional `repository`, `pr-number` and `title` inputs. The `report` and `review` outputs point to local JSON and Markdown files for the job. For execution, supply the absolute `worker` bundle path on an approved disposable Linux/KVM runner. The example hosted workflow does not provision a worker, so source changes needing execution can exit 3. Keep the advisory outside branch-protection requirements while hosted fork integration and evidence authenticity remain unvalidated.
+The `report` and `review` outputs point to local JSON and Markdown files for the job. The `verdict` and `exit-code` outputs retain the actual assessment and operational status. On a standard hosted runner without a worker, changes requiring test execution produce `INCONCLUSIVE` with `WORKER_UNAVAILABLE` and verification code 3, while the advisory action completes successfully. Setup failures, malformed input, failed Git acquisition and errors from a configured worker remain failed action steps with an explanatory job summary. Keep the advisory outside branch-protection requirements while hosted fork integration and evidence authenticity remain unvalidated.
+
+For manually acquired objects or other events, supply `repo` (an absolute path to a standalone operator-owned clone), `base`, `head`, and optional `repository`, `pr-number` and `title`. Supply an absolute `worker` bundle path only on an approved disposable Linux/KVM runner. The [self-repository workflow](.github/workflows/proofgate-report.yml) uses the trusted base checkout and explicit inputs for compatibility with earlier ProofGate revisions. Consumer repositories use the external template above.
+
+### Troubleshooting the action
+
+| Symptom | Resolution |
+| --- | --- |
+| `No pyproject.toml found` during `uv sync` | Replace the copied self-repository workflow with the consumer template. The external action installs its own locked project. |
+| Action revision unavailable | Confirm that the pinned full commit SHA is published in the ProofGate repository. |
+| Controller setup failed | Check runner Python/venv, package-index access, and disk space; see the job summary. |
+| Target or head fetch failed | Grant the job `contents: read`, check repository/fork access, and rerun the latest PR. |
+| PR revisions changed | Run the latest event; the action rejects a pull ref that does not match the event SHA. |
+| Invalid configuration | Check the target branch `.proofgate.yml` against the [schema](schemas/config-v1.json). |
+| `WORKER_UNAVAILABLE` | Advisory classification is available. Configure the [approved worker](docs/sandbox.md) for behavioral replay. |
 
 ## Historical benchmark
 

@@ -40,15 +40,24 @@ def test_guest_reads_only_single_link_runner_owned_results(tmp_path: Path) -> No
 def test_action_passes_untrusted_inputs_only_through_environment() -> None:
     action = yaml.safe_load((ROOT / "action.yml").read_text(encoding="utf-8"))
     assert action["inputs"]["worker"]["default"] == ""
-    step = action["runs"]["steps"][0]
-    assert "${{" not in step["run"]
-    assert step["env"]["WORKER"] == "${{ inputs.worker }}"
-    assert '--worker "$WORKER"' in step["run"]
-    assert step["env"]["PR_REPOSITORY"] == "${{ inputs.repository }}"
-    assert step["env"]["PR_NUMBER"] == "${{ inputs.pr-number }}"
-    assert '--repository="$PR_REPOSITORY"' in step["run"]
-    assert '--pr-number="$PR_NUMBER"' in step["run"]
+    setup, step = action["runs"]["steps"]
+    assert all("${{" not in item["run"] for item in (setup, step))
+    assert 'sync --project "$GITHUB_ACTION_PATH" --locked --no-dev' in setup["run"]
+    assert 'UV_PROJECT_ENVIRONMENT="$bootstrap/controller"' in setup["run"]
+    assert "PG_GITHUB_TOKEN" not in setup.get("env", {})
+    assert step["env"]["PG_WORKER"] == "${{ inputs.worker }}"
+    assert step["env"]["PG_REPOSITORY"] == "${{ inputs.repository }}"
+    assert step["env"]["PG_NUMBER"] == "${{ inputs.pr-number }}"
+    assert '"$PG_PYTHON" -I -m proofgate.github_action' in step["run"]
     assert action["outputs"]["review"]["value"] == "${{ steps.verify.outputs.review }}"
+
+    consumer = yaml.safe_load(
+        (ROOT / "examples/github-workflow.yml").read_text(encoding="utf-8")
+    )
+    assert consumer["permissions"] == {"contents": "read"}
+    assert consumer["jobs"]["report"]["steps"] == [
+        {"uses": "Pavithran030/ProofGate@REVIEWED_FULL_COMMIT_SHA"}
+    ]
 
 
 def test_all_published_schemas_match_models() -> None:

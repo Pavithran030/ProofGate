@@ -1,0 +1,16 @@
+# Copy to .github/workflows/proofgate-report.yml in a consuming repository.
+# Replace REVIEWED_FULL_COMMIT_SHA with the full SHA of a reviewed ProofGate
+# revision containing the self-contained external action.
+name: ProofGate advisory
+on: pull_request
+permissions:
+  contents: read
+concurrency:
+  group: proofgate-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: Pavithran030/ProofGate@REVIEWED_FULL_COMMIT_SHA

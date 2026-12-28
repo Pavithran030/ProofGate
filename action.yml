@@ -2,14 +2,14 @@ name: ProofGate advisory report
 description: Compare immutable revisions using the trusted ProofGate controller
 inputs:
   repo:
-    description: Absolute path to a controller-owned Git clone
-    required: true
+    description: Optional absolute path to a controller-owned Git clone; otherwise acquire PR objects automatically
+    default: ''
   base:
-    description: Full immutable target commit ID
-    required: true
+    description: Full immutable target commit ID (required with repo)
+    default: ''
   head:
-    description: Full immutable pull request head commit ID
-    required: true
+    description: Full immutable pull request head commit ID (required with repo)
+    default: ''
   title:
     description: Optional pull request title hint
     default: ''
@@ -22,8 +22,8 @@ inputs:
   worker:
     description: >-
       Optional absolute path to an operator-owned QEMU worker bundle on a trusted,
-      disposable Linux/KVM runner. Without it, source changes that need test
-      execution produce an inconclusive report and exit 3.
+      disposable Linux/KVM runner. Without it, source changes needing execution
+      produce an inconclusive advisory report.
     default: ''
 outputs:
   report:
@@ -32,44 +32,51 @@ outputs:
   review:
     description: Local Markdown review for this job
     value: ${{ steps.verify.outputs.review }}
+  verdict:
+    description: Class-aware advisory verdict
+    value: ${{ steps.verify.outputs.verdict || steps.setup.outputs.verdict }}
+  exit-code:
+    description: Verification outcome code (3 means incomplete execution)
+    value: ${{ steps.verify.outputs.exit-code || steps.setup.outputs.exit-code }}
 runs:
   using: composite
   steps:
+    - id: setup
+      shell: bash
+      run: |
+        set -eu
+        fail() {
+          printf '## ProofGate advisory review\n\n**INCONCLUSIVE — controller setup failed**\n\n%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+          echo "verdict=INCONCLUSIVE" >> "$GITHUB_OUTPUT"
+          echo "exit-code=3" >> "$GITHUB_OUTPUT"
+          exit 3
+        }
+        [ "${RUNNER_OS:-}" = Linux ] || fail 'Use a Linux runner for this action (the standalone CLI also supports Windows).'
+        cd "$GITHUB_ACTION_PATH" || fail 'Could not locate the ProofGate action directory.'
+        [ -f pyproject.toml ] && [ -f uv.lock ] || fail 'ProofGate controller files are missing. Use the external ProofGate action pinned to a reviewed commit.'
+        command -v python3 >/dev/null || fail 'Python 3 is unavailable on the runner.'
+        bootstrap="$(mktemp -d "$RUNNER_TEMP/proofgate-env.XXXXXXXX")" || fail 'Unable to allocate a controller environment.'
+        python3 -m venv "$bootstrap/uv" || fail 'Unable to create a Python environment. Check the runner Python/venv installation.'
+        "$bootstrap/uv/bin/python" -m pip install --disable-pip-version-check --no-input --retries 2 --timeout 30 uv==0.11.8 || fail 'Unable to install pinned uv. Check controller package-index access.'
+        export UV_PROJECT_ENVIRONMENT="$bootstrap/controller"
+        "$bootstrap/uv/bin/uv" sync --project "$GITHUB_ACTION_PATH" --locked --no-dev --no-editable --python 3.12 || fail 'Unable to sync the locked ProofGate controller. Check Python 3.12, package-index access and runner disk space.'
+        echo "python=$bootstrap/controller/bin/python" >> "$GITHUB_OUTPUT"
     - id: verify
       shell: bash
       env:
-        REPO: ${{ inputs.repo }}
-        BASE: ${{ inputs.base }}
-        HEAD: ${{ inputs.head }}
-        PR_TITLE: ${{ inputs.title }}
-        PR_REPOSITORY: ${{ inputs.repository }}
-        PR_NUMBER: ${{ inputs.pr-number }}
-        WORKER: ${{ inputs.worker }}
+        PG_PYTHON: ${{ steps.setup.outputs.python }}
+        PG_REPO: ${{ inputs.repo }}
+        PG_BASE: ${{ inputs.base }}
+        PG_HEAD: ${{ inputs.head }}
+        PG_TITLE: ${{ inputs.title }}
+        PG_REPOSITORY: ${{ inputs.repository }}
+        PG_NUMBER: ${{ inputs.pr-number }}
+        PG_WORKER: ${{ inputs.worker }}
+        PG_EVENT_BASE: ${{ github.event.pull_request.base.sha }}
+        PG_EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+        PG_EVENT_NUMBER: ${{ github.event.pull_request.number }}
+        PG_EVENT_TITLE: ${{ github.event.pull_request.title }}
+        PG_GITHUB_TOKEN: ${{ github.token }}
       run: |
         cd "$GITHUB_ACTION_PATH"
-        result="$(mktemp "$RUNNER_TEMP/proofgate.XXXXXXXX.json")"
-        args=(verify --repo "$REPO" --base "$BASE" --head "$HEAD" --title="$PR_TITLE" --output "$result")
-        if [ -n "$PR_REPOSITORY" ]; then
-          args+=(--repository="$PR_REPOSITORY")
-        fi
-        if [ -n "$PR_NUMBER" ]; then
-          args+=(--pr-number="$PR_NUMBER")
-        fi
-        if [ -n "$WORKER" ]; then
-          case "$WORKER" in
-            /*) args+=(--worker "$WORKER") ;;
-            *) echo "worker must be an absolute path" >&2; exit 2 ;;
-          esac
-        fi
-        code=0
-        uv run --locked --no-dev proofgate "${args[@]}" || code=$?
-        if [ -s "$result" ]; then
-          review="$(mktemp "$RUNNER_TEMP/proofgate.XXXXXXXX.md")"
-          uv run --locked --no-dev proofgate report "$result" > "$review"
-          cat "$review" >> "$GITHUB_STEP_SUMMARY"
-          echo "report=$result" >> "$GITHUB_OUTPUT"
-          echo "review=$review" >> "$GITHUB_OUTPUT"
-        else
-          echo "ProofGate could not produce a report (exit $code)." >> "$GITHUB_STEP_SUMMARY"
-        fi
-        exit "$code"
+        "$PG_PYTHON" -I -m proofgate.github_action
