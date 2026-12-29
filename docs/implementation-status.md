@@ -308,3 +308,7 @@ The backend supplies bounded stdin to the pinned image entrypoint, without host 
 | Four prescribed uv run commands with default dependency sync | 1 each | Missing offline Windows Python 3.12 mypy distribution |
 
 The P2 live exit gate remains open. No approved disposable Linux worker has been identified. Live fixture execution, resource isolation and timeout cleanup on a real Docker daemon remain unverified. The next gate action is the documented integration check on the approved worker. P3 through P8 remain outstanding. No sandbox infrastructure was enabled and no commits were created.
+
+### P5 maintenance — copy-ready PR workflow
+
+The repository workflow now calls the external action at the locally recorded origin/main SHA. README documents direct copying and tests/test_release_prep.py checks the external pin and read-only permissions. Ruff lint and format, mypy and pytest exited 0. The suite reported 119 passed and 5 skipped before the new regression test, which passed separately. A hosted consumer PR remains the next validation step.

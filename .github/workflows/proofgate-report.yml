@@ -1,5 +1,3 @@
-# ProofGate's own repository workflow. For another repository, use
-# examples/github-workflow.yml with the self-contained external action.
 name: ProofGate advisory
 on: pull_request
 permissions:
@@ -12,29 +10,4 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      # This self-repository workflow also supports older trusted base revisions.
-      - name: Install trusted controller
-        run: |
-          python3 -m pip install uv==0.11.8
-          uv sync --locked --no-dev --python 3.12
-      - name: Fetch immutable comparison objects
-        env:
-          HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
-          git fetch --no-tags --no-recurse-submodules origin "refs/pull/$PR_NUMBER/head"
-          test "$(git rev-parse FETCH_HEAD)" = "$HEAD"
-      - uses: ./
-        with:
-          repo: ${{ github.workspace }}
-          base: ${{ github.event.pull_request.base.sha }}
-          head: ${{ github.event.pull_request.head.sha }}
-          title: ${{ github.event.pull_request.title }}
-          repository: ${{ github.repository }}
-          pr-number: ${{ github.event.pull_request.number }}
+      - uses: Pavithran030/ProofGate@2c218cd1ba891dd3d4c71ea587b4c50db113b27e

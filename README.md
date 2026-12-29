@@ -125,7 +125,7 @@ Other recognized source languages receive the file inventory and manual review. 
 
 ## GitHub Actions integration
 
-Use the [consumer workflow template](examples/github-workflow.yml) in another GitHub repository. Copy it to `.github/workflows/proofgate-report.yml` and replace `REVIEWED_FULL_COMMIT_SHA` with the full commit ID of a reviewed ProofGate revision containing the self-contained action. The SHA must exist in the ProofGate GitHub repository.
+Copy the [pinned workflow](.github/workflows/proofgate-report.yml) to the same path in your repository. The example below shows where to change the pin when upgrading.
 
 ```yaml
 name: ProofGate advisory
@@ -151,13 +151,13 @@ To see a review after the workflow runs, open the pull request in GitHub, select
 
 The `report` and `review` outputs point to local JSON and Markdown files for the job. The `verdict` and `exit-code` outputs retain the actual assessment and operational status. On a standard hosted runner without a worker, changes requiring test execution produce `INCONCLUSIVE` with `WORKER_UNAVAILABLE` and verification code 3, while the advisory action completes successfully. Setup failures, malformed input, failed Git acquisition and errors from a configured worker remain failed action steps with an explanatory job summary. Keep the advisory outside branch-protection requirements while hosted fork integration and evidence authenticity remain unvalidated.
 
-For manually acquired objects or other events, supply `repo` (an absolute path to a standalone operator-owned clone), `base`, `head`, and optional `repository`, `pr-number` and `title`. Supply an absolute `worker` bundle path only on an approved disposable Linux/KVM runner. The [self-repository workflow](.github/workflows/proofgate-report.yml) uses the trusted base checkout and explicit inputs for compatibility with earlier ProofGate revisions. Consumer repositories use the external template above.
+For manually acquired objects or other events, supply `repo` (an absolute path to a standalone operator-owned clone), `base`, `head`, and optional `repository`, `pr-number` and `title`. Supply an absolute `worker` bundle path only on an approved disposable Linux/KVM runner.
 
 ### Troubleshooting the action
 
 | Symptom | Resolution |
 | --- | --- |
-| `No pyproject.toml found` during `uv sync` | Replace the copied self-repository workflow with the consumer template. The external action installs its own locked project. |
+| `No pyproject.toml found` during `uv sync` | Update to the pinned workflow linked above. The external action installs its own locked project. |
 | Action revision unavailable | Confirm that the pinned full commit SHA is published in the ProofGate repository. |
 | Controller setup failed | Check runner Python/venv, package-index access, and disk space; see the job summary. |
 | Target or head fetch failed | Grant the job `contents: read`, check repository/fork access, and rerun the latest PR. |

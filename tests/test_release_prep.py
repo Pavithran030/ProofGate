@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import runpy
 import subprocess
 import sys
@@ -58,6 +59,15 @@ def test_action_passes_untrusted_inputs_only_through_environment() -> None:
     assert consumer["jobs"]["report"]["steps"] == [
         {"uses": "Pavithran030/ProofGate@REVIEWED_FULL_COMMIT_SHA"}
     ]
+
+
+def test_copy_ready_workflow_uses_only_pinned_external_action() -> None:
+    path = ROOT / ".github/workflows/proofgate-report.yml"
+    workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert workflow["permissions"] == {"contents": "read"}
+    (step,) = workflow["jobs"]["report"]["steps"]
+    assert set(step) == {"uses"}
+    assert re.fullmatch(r"Pavithran030/ProofGate@[0-9a-f]{40}", step["uses"])
 
 
 def test_all_published_schemas_match_models() -> None:
