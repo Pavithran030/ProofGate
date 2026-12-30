@@ -312,3 +312,7 @@ The P2 live exit gate remains open. No approved disposable Linux worker has been
 ### P5 maintenance — copy-ready PR workflow
 
 The repository workflow now calls the external action at the locally recorded origin/main SHA. README documents direct copying and tests/test_release_prep.py checks the external pin and read-only permissions. Ruff lint and format, mypy and pytest exited 0. The suite reported 119 passed and 5 skipped before the new regression test, which passed separately. A hosted consumer PR remains the next validation step.
+
+### Production release qualification — controller at 7939ddcf4a32f322a3fff9364ce5564c8e360493
+
+On Windows, lock check, Ruff lint and format, mypy and pytest exited 0 (120 passed, 5 skipped). The wheel and source archive built at the existing 0.2.1b1 version. Only this status file changed. Hosted consumer PR validation, candidate-specific Linux/KVM evidence and independent isolation review require separate qualification. Next step is the hosted consumer PR and hosted CI for the chosen release scope. Production publication remains pending.
