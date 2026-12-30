@@ -4,6 +4,7 @@ import hashlib
 import os
 import tempfile
 from collections import Counter
+from importlib.metadata import version
 from pathlib import Path
 from time import monotonic
 from typing import Annotated, Literal
@@ -54,7 +55,9 @@ class Report(Record):
     changes: tuple[FileChange, ...] = ()
     adapter: Literal["pytest", "jest", "go", "jest-ts"] = "pytest"
     schema_version: Literal[1] = 1
-    tool_version: Literal["0.1.0.dev0", "0.1.0a1", "0.1.0", "0.2.1b1"] = "0.2.1b1"
+    tool_version: Annotated[
+        str, Field(min_length=1, max_length=128, pattern=r"^[0-9][0-9a-z.+!-]*$")
+    ] = Field(default_factory=lambda: version("proofgate"))
     trust_level: Literal["untrusted"] = "untrusted"
     revisions: Revisions
     config_digest: Digest

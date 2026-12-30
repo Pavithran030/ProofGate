@@ -1,4 +1,8 @@
-# Releasing ProofGate 0.2.1 beta.1
+# Releasing ProofGate
+
+On revisions using Hatch VCS, push a fresh version tag on the reviewed commit. For example, use `v1.0.1` for a stable patch or `v1.1.0-beta.1` for a beta. The build derives the Python package version from Git, verifies the installed wheel, and uses its metadata for new reports. No version edits are required. Rerunning an existing tag uses its original workflow. Preserve failed tags and tag the corrected commit with a new version.
+
+## Historical 0.2.1 beta.1 release procedure
 
 **Recommended first distribution:** a GitHub Release marked **Pre-release**, with a downloadable wheel for a controlled Python/pytest advisory beta. Keep registry publishing disabled. Reserve production enforcement for a separate security decision.
 

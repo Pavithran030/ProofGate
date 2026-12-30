@@ -316,3 +316,7 @@ The repository workflow now calls the external action at the locally recorded or
 ### Production release qualification — controller at 7939ddcf4a32f322a3fff9364ce5564c8e360493
 
 On Windows, lock check, Ruff lint and format, mypy and pytest exited 0 (120 passed, 5 skipped). The wheel and source archive built at the existing 0.2.1b1 version. Only this status file changed. Hosted consumer PR validation, candidate-specific Linux/KVM evidence and independent isolation review require separate qualification. Next step is the hosted consumer PR and hosted CI for the chosen release scope. Production publication remains pending.
+
+### Release maintenance — Git-derived package version
+
+Updated pyproject.toml, uv.lock, the release workflow, Report.tool_version, its schema and compatibility tests, and the release guide. Hatch VCS obtains the version from Git and report creation reads installed distribution metadata. Source trees without Git or sdist metadata use 0.0.0.dev0. Temporary local tags v1.0.1 and v1.1.0-beta.1 produced sdists and wheels with verified wheel versions 1.0.1 and 1.1.0b1. Lock checks, Ruff lint/format, mypy and pytest exited 0 (119 passed, 5 skipped, one pytest cache permission warning). Next step is to merge and qualify the corrected commit before pushing a fresh release tag. No hosted release was run.

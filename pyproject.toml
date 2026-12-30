@@ -1,10 +1,10 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-vcs>=0.4,<1"]
 build-backend = "hatchling.build"
 
 [project]
 name = "proofgate"
-version = "0.2.1b1"
+dynamic = ["version"]
 description = "Report-only pull request verification using immutable Git revisions and isolated replay"
 readme = "README.md"
 license = "Apache-2.0"
@@ -37,6 +37,13 @@ proofgate = "proofgate.cli:main"
 
 [dependency-groups]
 dev = ["ruff", "mypy", "pytest"]
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
+
+[tool.hatch.version]
+source = "vcs"
+fallback-version = "0.0.0.dev0"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/proofgate"]
