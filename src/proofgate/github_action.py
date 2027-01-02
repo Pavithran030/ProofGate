@@ -1,6 +1,7 @@
 """GitHub advisory entry point; acquire immutable objects without a checkout."""
 
 import base64
+import json
 import os
 import re
 import shutil
@@ -10,6 +11,7 @@ import tempfile
 from collections.abc import Mapping
 from contextlib import nullcontext
 from pathlib import Path
+from time import monotonic, sleep
 
 from proofgate.git import OID, InventoryError
 from proofgate.verification import ReviewContext, atomic_write, markdown, verify
@@ -29,8 +31,10 @@ def fetch_comparison(
     # Validate all URL and ref components before invoking Git, including when called
     # independently of the action entry point.
     ReviewContext(repository=repository, number=number)
-    if not all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha in (base, head)):
-        raise ActionError(2, "GitHub comparison requires full 40-character commit IDs.")
+    if not all(OID.fullmatch(sha) for sha in (base, head)) or len(base) != len(head):
+        raise ActionError(
+            2, "GitHub comparison requires full commit IDs of the same format."
+        )
     git = shutil.which("git")
     if git is None:
         raise ActionError(3, "Git is unavailable on the runner.")
@@ -57,6 +61,8 @@ def fetch_comparison(
             GIT_CONFIG_VALUE_0=f"AUTHORIZATION: basic {auth}",
         )
 
+    deadline = monotonic() + 300
+
     def run(*args: str, capture: bool = False) -> subprocess.CompletedProcess[bytes]:
         try:
             return subprocess.run(
@@ -65,7 +71,7 @@ def fetch_comparison(
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=90,
+                timeout=max(0.01, deadline - monotonic()),
                 check=False,
             )
         except subprocess.TimeoutExpired:
@@ -75,19 +81,28 @@ def fetch_comparison(
         except OSError:
             raise ActionError(3, "The runner could not start Git.") from None
 
-    if run("init", "--template=", "--object-format=sha1", ".").returncode:
+    fmt = "sha256" if len(base) == 64 else "sha1"
+    if run("init", "--template=", f"--object-format={fmt}", ".").returncode:
         raise ActionError(3, "Could not initialize the temporary Git object store.")
     url = f"https://github.com/{repository}.git"
     fetch = ("fetch", "--no-tags", "--no-recurse-submodules", "--no-auto-gc", url)
-    if run(*fetch, f"{base}:refs/proofgate/base").returncode:
+
+    def fetch_ref(ref: str, *, retry: bool = False) -> bool:
+        if run(*fetch, ref).returncode == 0:
+            return True
+        if retry and monotonic() + 2 < deadline:
+            sleep(1)
+            return run(*fetch, ref).returncode == 0
+        return False
+
+    if not fetch_ref(f"{base}:refs/proofgate/base", retry=True):
         raise ActionError(
             3,
             "Could not fetch the target commit. Check repository access and the event SHA.",
         )
     # Some fork heads are available only through the base repository's pull ref.
-    if (
-        run(*fetch, f"{head}:refs/proofgate/head").returncode
-        and run(*fetch, f"refs/pull/{number}/head:refs/proofgate/head").returncode
+    if not fetch_ref(f"{head}:refs/proofgate/head") and not fetch_ref(
+        f"refs/pull/{number}/head:refs/proofgate/head", retry=True
     ):
         raise ActionError(
             3,
@@ -139,7 +154,7 @@ def review_inputs(
             raise ActionError(
                 2, "Explicit comparison inputs conflict with the pull request event."
             )
-        title = env.get("PG_TITLE") or env.get("PG_EVENT_TITLE", "")
+        title = env.get("PG_TITLE", "").strip() or env.get("PG_EVENT_TITLE", "")
         if not repository or not number:
             raise ActionError(2, "Pull request identity is missing from the event.")
     else:
@@ -174,6 +189,15 @@ def main() -> int:
     # The credential is used only during the controlled Git fetch. Remove it before
     # using any verification or sandbox code.
     token = os.environ.pop("PG_GITHUB_TOKEN", "")
+    if not all(
+        os.environ.get(key)
+        for key in ("GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "RUNNER_TEMP")
+    ):
+        print(
+            "Missing GitHub Actions output or temporary directory environment.",
+            file=sys.stderr,
+        )
+        return 2
     summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
     output = Path(os.environ["GITHUB_OUTPUT"])
     temp = Path(os.environ["RUNNER_TEMP"])
@@ -193,7 +217,9 @@ def main() -> int:
             # No credentials or Git acquisition environment are passed to verify.
             del token
             try:
-                report = verify(clone, base, head, title, worker, review=review)
+                report = verify(
+                    clone, base, head, title, worker, review=review, advisory=True
+                )
             except InventoryError:
                 raise ActionError(
                     3,
@@ -221,7 +247,7 @@ def main() -> int:
             text += "\n**Advisory run completed:** No worker was configured. Execution evidence is unavailable; use an approved Linux/KVM worker for behavioral verification.\n"
         atomic_write(review_file, text.encode())
         with summary.open("a", encoding="utf-8") as stream:
-            stream.write(text)
+            stream.write("\n" + text)
         with output.open("a", encoding="utf-8") as stream:
             stream.write(
                 f"report={result}\nreview={review_file}\nverdict={report.class_aware.verdict}\nexit-code={code}\n"
@@ -237,8 +263,28 @@ def main() -> int:
         text = f"## ProofGate advisory review\n\n**INCONCLUSIVE — integration error (exit {code})**\n\n{message}\n"
         print(message, file=sys.stderr)
         try:
+            directory = Path(tempfile.mkdtemp(prefix="proofgate-diagnostic-", dir=temp))
+            diagnostic = directory / "diagnostic.json"
+            review_file = directory / "review.md"
+            atomic_write(
+                diagnostic,
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "verdict": "INCONCLUSIVE",
+                        "exit_code": code,
+                        "message": message,
+                    }
+                ).encode(),
+            )
+            atomic_write(review_file, text.encode())
+            with output.open("a", encoding="utf-8") as stream:
+                stream.write(f"diagnostic={diagnostic}\nreview={review_file}\n")
+        except OSError:
+            pass
+        try:
             with summary.open("a", encoding="utf-8") as stream:
-                stream.write(text)
+                stream.write("\n" + text)
             with output.open("a", encoding="utf-8") as stream:
                 stream.write(f"verdict=INCONCLUSIVE\nexit-code={code}\n")
         except OSError:

@@ -2,8 +2,10 @@
 
 import ast
 import base64
+import io
 import json
 import re
+import tempfile
 from dataclasses import dataclass
 
 from proofgate.git import InventoryError, ObjectReader, safe_path
@@ -20,6 +22,8 @@ def snapshot(
     reader: ObjectReader, revision: str, cache: dict[str, bytes]
 ) -> dict[str, Blob]:
     files: dict[str, Blob] = {}
+    entries: dict[str, tuple[str, str, int]] = {}
+    missing: dict[str, int] = {}
     total = 0
     for row in reader.git("ls-tree", "-rz", "-l", revision).split(b"\0")[:-1]:
         header, raw_path = row.split(b"\t", 1)
@@ -28,10 +32,34 @@ def snapshot(
         if kind != "blob" or mode not in {"100644", "100755"}:
             raise InventoryError("unsupported snapshot entry")
         total += int(size)
-        if len(files) >= 4096 or total > 16 << 20 or int(size) > 2 << 20:
+        if len(entries) >= 4096 or total > 16 << 20 or int(size) > 2 << 20:
             raise InventoryError("snapshot exceeds replay budget")
+        entries[path] = (oid, mode, int(size))
         if oid not in cache:
-            cache[oid] = reader.git("cat-file", "blob", oid, limit=2 << 20)
+            missing[oid] = int(size)
+    if missing:
+        with tempfile.TemporaryFile() as queries:
+            for oid in missing:
+                queries.write(oid.encode() + b"\n")
+            queries.seek(0)
+            batch = io.BytesIO(
+                reader.git(
+                    "cat-file",
+                    "--batch",
+                    stdin=queries.fileno(),
+                    limit=total + len(missing) * 100,
+                )
+            )
+        for oid, size_bytes in missing.items():
+            if batch.readline() != f"{oid} blob {size_bytes}\n".encode():
+                raise InventoryError("unexpected blob header")
+            data = batch.read(size_bytes)
+            if len(data) != size_bytes or batch.read(1) != b"\n":
+                raise InventoryError("incomplete blob")
+            cache[oid] = data
+        if batch.read(1):
+            raise InventoryError("unexpected blob data")
+    for path, (oid, mode, _) in entries.items():
         data = cache[oid]
         if data.startswith(b"version https://git-lfs.github.com/spec/"):
             raise InventoryError("LFS object unavailable")
@@ -56,12 +84,42 @@ def test_file(path: str, adapter: str = "pytest") -> bool:
         )
     if adapter == "jest":
         return path.endswith((".test.js", ".spec.js"))
-    name = path.rsplit("/", 1)[-1]
-    return (
-        path.startswith("tests/")
-        and name.endswith(".py")
-        and (name.startswith("test_") or name.endswith("_test.py"))
+    *parents, name = path.split("/")
+    if not name.endswith(".py"):
+        return False
+    # Elsewhere, names such as src/ab_test.py are often production modules.
+    if not parents:
+        return name.startswith("test_")
+    return in_test_directory(path) and (
+        name.startswith("test_") or name.endswith("_test.py")
     )
+
+
+def in_test_directory(path: str) -> bool:
+    return not {"tests", "test"}.isdisjoint(path.split("/")[:-1])
+
+
+def without_declarations(data: bytes, lines: list[int]) -> list[int]:
+    """Drop import-time declaration lines, which no individual test can execute."""
+    declared: set[int] = set()
+
+    def visit(body: list[ast.stmt]) -> None:
+        for node in body:
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                declared.update(range(node.lineno, (node.end_lineno or 0) + 1))
+            elif isinstance(
+                node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+            ):
+                first = min([node.lineno, *(d.lineno for d in node.decorator_list)])
+                declared.update(range(first, node.body[0].lineno))
+                if isinstance(node, ast.ClassDef):
+                    visit(node.body)
+
+    try:
+        visit(ast.parse(data).body)
+    except (ValueError, SyntaxError, RecursionError):
+        return lines
+    return [line for line in lines if line not in declared]
 
 
 def changed_lines(
@@ -115,6 +173,42 @@ def _test_definitions(blob: Blob, path: str) -> dict[str, str]:
     return definitions
 
 
+def _plain_function(node: ast.stmt) -> bool:
+    """Whether defining this function runs no contributor expression at import."""
+    return (
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and not node.decorator_list
+        and not node.args.defaults
+        and not any(node.args.kw_defaults)
+        and node.returns is None
+        and all(
+            arg.annotation is None
+            for arg in ast.walk(node.args)
+            if isinstance(arg, ast.arg)
+        )
+        and not getattr(node, "type_params", ())
+    )
+
+
+def _without_added_tests(tree: ast.Module, path: str, added: set[str]) -> ast.Module:
+    def keep(body: list[ast.stmt], prefix: str) -> list[ast.stmt]:
+        return [
+            node
+            for node in body
+            if not (
+                isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and f"{prefix}::{node.name}" in added
+                and _plain_function(node)
+            )
+        ]
+
+    tree.body = keep(tree.body, path)
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
+            node.body = keep(node.body, f"{path}::{node.name}")
+    return tree
+
+
 def plan(
     base: dict[str, Blob],
     head: dict[str, Blob],
@@ -137,7 +231,8 @@ def plan(
     for path in changed:
         if path in head and test_file(path, adapter):
             if adapter in {"jest", "jest-ts"} and re.search(
-                rb"\b(?:fit|fdescribe|xit|xdescribe)\s*\(|\b(?:it|test|describe)\s*\.\s*(?:only|skip|todo)\b",
+                rb"\b(?:fit|fdescribe|xit|xtest|xdescribe)\s*[.(]"
+                rb"|\b(?:it|test|describe)\s*\.\s*(?:concurrent\s*\.\s*)?(?:only|skip|todo|failing)\b",
                 head[path].data,
             ):
                 flags.add("JEST_TEST_SELECTION_CHANGED")
@@ -150,6 +245,14 @@ def plan(
                 try:
                     before = _test_definitions(base[path], path)
                     after = _test_definitions(head[path], path)
+                    # Remove only newly added plain test functions before comparing
+                    # module structure. All other import-time changes need review.
+                    original = ast.parse(base[path].data)
+                    updated = _without_added_tests(
+                        ast.parse(head[path].data), path, after.keys() - before.keys()
+                    )
+                    if ast.dump(original) != ast.dump(updated):
+                        flags.add("EXISTING_TEST_EDITED")
                     selectors.extend(
                         t
                         for t, definition in after.items()
@@ -157,9 +260,16 @@ def plan(
                     )
                 except (ValueError, SyntaxError, RecursionError):
                     flags.add("TEST_IDENTITY_UNRESOLVED")
+        support = {"go": "testdata", "jest": "__mocks__", "jest-ts": "__mocks__"}
         if (
-            path.startswith(("tests/", "__tests__/")) and not test_file(path, adapter)
-        ) or path.endswith("conftest.py"):
+            (
+                path.startswith(("tests/", "__tests__/"))
+                or (adapter == "pytest" and in_test_directory(path))
+            )
+            and not test_file(path, adapter)
+            or path.endswith("conftest.py")
+            or support.get(adapter) in path.split("/")
+        ):
             flags.add("TEST_DEPENDENCY_CHANGED")
         if test_file(path, adapter) and path in base:
             if path not in head:

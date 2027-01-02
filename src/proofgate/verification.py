@@ -9,7 +9,7 @@ from pathlib import Path
 from time import monotonic
 from typing import Annotated, Literal
 
-from pydantic import Field, ValidationError, field_validator
+from pydantic import Field, field_validator
 
 from proofgate.classifier import Classification, classify
 from proofgate.config import load_profile, parse_profile
@@ -21,9 +21,18 @@ from proofgate.models import (
     Outcome,
     Record,
     Revisions,
+    checked_json,
 )
 from proofgate.policy import Decision, evaluate
-from proofgate.replay import SOURCE_SUFFIXES, changed_lines, plan, snapshot, test_file
+from proofgate.replay import (
+    SOURCE_SUFFIXES,
+    changed_lines,
+    in_test_directory,
+    plan,
+    snapshot,
+    test_file,
+    without_declarations,
+)
 from proofgate.sandbox.base import RawRun
 from proofgate.sandbox.qemu import QemuBackend
 
@@ -115,7 +124,7 @@ def observe(
     if raw.state != "completed" or raw.exit_code not in (0, 1, 2, 5):
         return params
     try:
-        parsed = Results.model_validate_json(raw.output)
+        parsed = Results.model_validate_json(checked_json(raw.output))
         if parsed.adapter != adapter:
             return params
         tests = parsed.tests
@@ -143,7 +152,15 @@ def observe(
             for t in tests
         )
         if raw.exit_code != 2 and (
-            (raw.exit_code == 5) != (not tests) or (raw.exit_code == 1) != failure
+            (raw.exit_code == 5) != (not tests)
+            or (
+                (raw.exit_code == 1) != failure
+                and not (
+                    raw.exit_code == 1
+                    and adapter == "pytest"
+                    and any(t.status == "XPASS" for t in tests)
+                )
+            )
         ):
             return params
         return Observation.model_validate(
@@ -154,7 +171,7 @@ def observe(
                 "coverage": parsed.coverage,
             }
         )
-    except ValidationError:
+    except (ValueError, RecursionError):
         return params
 
 
@@ -180,12 +197,15 @@ def prepare(
     *,
     config: Path | None = None,
     review: ReviewContext | None = None,
+    build_requests: bool = True,
 ) -> tuple[ReplayPlan, dict[str, bytes]]:
     with open_objects(repo, target) as reader:
-        revisions, changes = reader.inventory(target, head)
+        revisions, changes = reader.inventory(target, head, check_tree=build_requests)
         if config is None:
             profile, digest = load_profile(reader, target)
         else:
+            if not config.is_file():
+                raise ValueError("configuration must be a regular file")
             with config.open("rb") as stream:
                 trusted = stream.read(65537)
             profile = parse_profile(trusted)
@@ -196,7 +216,14 @@ def prepare(
         flags: tuple[str, ...] = (
             ("PROTECTED_PATH",) if classification.protected_paths else ()
         )
-        if classification.kind not in {"DOCS", "UNKNOWN", "MIXED"}:
+        if reader.ambiguous_base:
+            flags += ("AMBIGUOUS_MERGE_BASE",)
+        replayable = classification.kind not in {"DOCS", "UNKNOWN", "MIXED"} or (
+            "source" in classification.reasons and "tests" in classification.reasons
+        )
+        if replayable and not build_requests:
+            flags += ("WORKER_UNAVAILABLE",)
+        if replayable and build_requests:
             try:
                 cache: dict[str, bytes] = {}
                 base = snapshot(reader, revisions.merge_base_sha, cache)
@@ -207,6 +234,7 @@ def prepare(
                     if p.endswith(SOURCE_SUFFIXES[profile.adapter])
                     and not test_file(p, profile.adapter)
                     and not p.startswith("tests/")
+                    and not (profile.adapter == "pytest" and in_test_directory(p))
                     and proposed[p] != base.get(p)
                 ]
                 lines = (
@@ -214,6 +242,11 @@ def prepare(
                     if classification.kind == "FEATURE"
                     else None
                 )
+                if lines is not None and profile.adapter == "pytest":
+                    lines = {
+                        p: without_declarations(proposed[p].data, changed)
+                        for p, changed in lines.items()
+                    }
                 requests, candidates, integrity = plan(
                     base, proposed, lines, profile.adapter
                 )
@@ -245,12 +278,23 @@ def verify(
     *,
     config: Path | None = None,
     review: ReviewContext | None = None,
+    advisory: bool = False,
 ) -> Report:
-    replay, requests = prepare(repo, target, head, title, config=config, review=review)
+    replay, requests = prepare(
+        repo,
+        target,
+        head,
+        title,
+        config=config,
+        review=review,
+        build_requests=bundle is not None or not advisory,
+    )
     revisions, digest = replay.revisions, replay.config_digest
     classification, candidates = replay.classification, replay.candidates
     flags = replay.integrity_flags
-    operational = "SNAPSHOT_UNAVAILABLE" in flags
+    operational = bool(
+        {"SNAPSHOT_UNAVAILABLE", "WORKER_UNAVAILABLE"}.intersection(flags)
+    )
     backend: QemuBackend | None = None
     worker = None
     if requests and bundle:

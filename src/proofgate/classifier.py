@@ -5,7 +5,7 @@ from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 
 from proofgate.config import Profile
-from proofgate.git import FileChange, InventoryError, ObjectReader
+from proofgate.git import REGULAR_MODES, FileChange, InventoryError, ObjectReader
 from proofgate.models import Record
 from proofgate.replay import SOURCE_SUFFIXES, test_file
 
@@ -34,6 +34,20 @@ LANGUAGES = {
     for suffix in suffixes
 }
 
+# Includes variants such as requirements-dev.txt, which pip reads like the original.
+DEPENDENCY_FILE = re.compile(
+    r"pyproject\.toml|setup\.(?:py|cfg)|(?:uv|poetry)\.lock|Pipfile(?:\.lock)?"
+    r"|(?:.*[-_.])?(?:requirements|constraints)(?:[-_.].*)?\.(?:txt|in)",
+    re.IGNORECASE,
+)
+
+
+def dependency_file(path: PurePosixPath) -> bool:
+    return bool(DEPENDENCY_FILE.fullmatch(path.name)) or (
+        path.parent.name.lower() in {"requirements", "constraints"}
+        and path.suffix.lower() in {".txt", ".in"}
+    )
+
 
 class Classification(Record):
     kind: str
@@ -41,6 +55,23 @@ class Classification(Record):
     protected_paths: tuple[str, ...]
     manual_review: bool
     conflict: bool
+
+
+def protected_match(path: str, pattern: str) -> bool:
+    parts = path.split("/")
+    positions = {0}
+    for segment in pattern.split("/"):
+        if not positions:
+            return False
+        if segment == "**":
+            positions = set(range(min(positions), len(parts) + 1))
+        else:
+            positions = {
+                i + 1
+                for i in positions
+                if i < len(parts) and fnmatchcase(parts[i], segment)
+            }
+    return len(parts) in positions
 
 
 def classify(
@@ -61,16 +92,15 @@ def classify(
             if language:
                 languages.add(language)
             if (
-                name
-                in {
-                    "pyproject.toml",
-                    "conftest.py",
-                    ".proofgate.yml",
-                }
+                name in {"conftest.py", ".proofgate.yml"}
+                or dependency_file(PurePosixPath(path))
                 or path.startswith(".github/")
-                or any(fnmatchcase(path, glob) for glob in profile.protected_paths)
+                or any(protected_match(path, glob) for glob in profile.protected_paths)
             ):
                 protected.add(path)
+            if mode not in REGULAR_MODES:
+                groups.add("unknown")
+                continue
             if profile.adapter in {"jest", "jest-ts"} and (
                 name.startswith(("jest.config.", "tsconfig."))
                 or name
@@ -86,20 +116,19 @@ def classify(
                 protected.add(path)
                 groups.add("dependency")
                 continue
-            if path in {
-                "pyproject.toml",
-                "uv.lock",
-                "requirements.txt",
-                "poetry.lock",
-            } or (
+            if dependency_file(PurePosixPath(path)) or (
                 profile.adapter in {"jest", "jest-ts"}
-                and path
+                and name
                 in {"package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml"}
             ):
                 groups.add("dependency")
             elif (
                 mode == "100644"
-                and (path.startswith("docs/") or path == "README.md")
+                and (
+                    path.startswith("docs/")
+                    or path
+                    in {"README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md"}
+                )
                 and path.endswith((".md", ".txt"))
             ):
                 try:
@@ -111,9 +140,11 @@ def classify(
                     continue
                 # Limit automatic exemptions to simple prose without directive, markup or code syntax.
                 plain = all(
-                    re.fullmatch(r"[#A-Za-z0-9 .,?'!-]*", line)
+                    re.fullmatch(r"[\w #.,?'!:|*/()\[\]\x60-]*", line)
+                    and "\x60\x60\x60" not in line
+                    and not line.lstrip().startswith(("..", "::", "---", "![", "#!"))
                     and not line.startswith("    ")
-                    for line in body.split("\n")
+                    for line in body.replace("\r\n", "\n").split("\n")
                 )
                 groups.add("docs" if plain else "unknown")
             elif test_file(path, profile.adapter):

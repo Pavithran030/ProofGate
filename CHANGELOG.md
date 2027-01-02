@@ -2,6 +2,22 @@
 
 All notable changes to ProofGate are documented here. This project follows semantic versioning. Versions before `1.0.0` are beta/preview releases and keep `mode: report` as the default.
 
+## Unreleased advisory workflow fixes
+
+Workerless PR reports skip replay snapshots. Configured workers batch immutable blob reads. The policy distinguishes runtime regressions and inherited optional tests. Workflow diagnostics and copyable templates have been updated.
+
+- Treat `setup.py`, `setup.cfg`, Pipfiles and requirements/constraints variants as protected dependency files. Variants under `docs/` previously qualified for the documentation exemption.
+- Reject `protected_paths` globs that can never match, such as `docs/` or `/src/**`. Existing configurations using them now fail with exit 2; write `docs/**` or `src/**`.
+- Report changed symlinks, submodules, type changes, case-only renames and unusual file names in workerless action runs. Replay still refuses them.
+- Record unmet `pytest.raises` and `pytest.fail` expectations as assertion failures. Rebuild worker bundles to pick this up.
+- Accept plain test methods added to existing `Test*` classes. Flag more Jest selection forms, `__mocks__` and Go `testdata` changes.
+- Show the operational cause when a protected path is also present, write redirected output as UTF-8, and check the output directory before replay.
+- Allow a feature to verify when its candidate tests cannot import a new symbol on the base, provided head passes, original tests are preserved and candidate coverage is sufficient. Bug fixes and the strict policy still require a base assertion failure.
+- Exclude import, function and class declaration lines from Python candidate coverage, since they run at import time. Results are not comparable with earlier feature verdicts.
+- Support Python tests in `tests/` or `test/` directories at any depth and in root-level `test_*.py` files. Rebuild worker bundles.
+- Report criss-cross histories as inconclusive in workerless runs, and let one Git fetch use the whole acquisition budget.
+- Validate a benchmark worker bundle before starting a campaign, record invalid configuration separately, and remove duplicate PRs from collected metadata.
+
 ## [0.2.1b1] - Unreleased (advisory beta candidate)
 
 - Add repository and PR identity, structured Markdown reviews, replay progress, test findings and reviewer actions to advisory reports.

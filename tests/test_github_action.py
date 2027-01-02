@@ -25,7 +25,11 @@ def event_env(base: str = "a" * 40, head: str = "b" * 40) -> dict[str, str]:
 
 @pytest.mark.parametrize(
     "path,expected_verdict,code",
-    [("README.md", "EXEMPT", 0), ("module.py", "INCONCLUSIVE", 3)],
+    [
+        ("README.md", "EXEMPT", 0),
+        ("module.py", "INCONCLUSIVE", 3),
+        ("module[1].py", "INCONCLUSIVE", 3),
+    ],
 )
 def test_external_pr_without_pyproject_or_worker(
     tmp_path: Path,
@@ -37,8 +41,9 @@ def test_external_pr_without_pyproject_or_worker(
     repo = tmp_path / "consumer"
     repo.mkdir()
     fixture_git(repo, "init", "--template=")
-    base = revision(repo, {})
-    head = revision(repo, {path: ("100644", "hello")}, base)
+    files = {"asset-link": ("120000", "assets/image")}
+    base = revision(repo, files)
+    head = revision(repo, {**files, path: ("100644", "hello")}, base)
     assert not (repo / "pyproject.toml").exists()
     summary, output = tmp_path / "summary.md", tmp_path / "output.txt"
     for k, v in {
@@ -200,3 +205,12 @@ def test_manual_clone_and_action_diagnostics(
     assert message in summary.read_text(encoding="utf-8")
     assert f"exit-code={expected_code}" in output.read_text()
     assert (repo / ".git").is_dir()
+
+
+def test_action_reports_missing_runner_environment(monkeypatch):
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    assert github_action.main() == 2
+
+
+def test_title_falls_back_to_event_for_whitespace():
+    assert review_inputs({**event_env(), "PG_TITLE": "   "})[3] == "fix: example"

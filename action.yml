@@ -32,6 +32,9 @@ outputs:
   review:
     description: Local Markdown review for this job
     value: ${{ steps.verify.outputs.review }}
+  diagnostic:
+    description: Local integration diagnostic JSON if a comparison could not be completed
+    value: ${{ steps.verify.outputs.diagnostic }}
   verdict:
     description: Class-aware advisory verdict
     value: ${{ steps.verify.outputs.verdict || steps.setup.outputs.verdict }}
@@ -56,14 +59,23 @@ runs:
         [ -f pyproject.toml ] && [ -f uv.lock ] || fail 'ProofGate controller files are missing. Use the external ProofGate action pinned to a reviewed commit.'
         command -v python3 >/dev/null || fail 'Python 3 is unavailable on the runner.'
         bootstrap="$(mktemp -d "$RUNNER_TEMP/proofgate-env.XXXXXXXX")" || fail 'Unable to allocate a controller environment.'
+        trap 'rm -rf -- "$bootstrap"' EXIT
         python3 -m venv "$bootstrap/uv" || fail 'Unable to create a Python environment. Check the runner Python/venv installation.'
         "$bootstrap/uv/bin/python" -m pip install --disable-pip-version-check --no-input --retries 2 --timeout 30 uv==0.11.8 || fail 'Unable to install pinned uv. Check controller package-index access.'
+        # GitHub unpacks SHA-pinned external actions into a directory named for the ref.
+        action_ref="${GITHUB_ACTION_PATH##*/}"
+        if [[ ! -d .git && "$action_ref" =~ ^[0-9a-f]{40}$ ]]; then
+          export SETUPTOOLS_SCM_PRETEND_VERSION_FOR_PROOFGATE="0.0.0+git.$action_ref"
+        fi
         export UV_PROJECT_ENVIRONMENT="$bootstrap/controller"
         "$bootstrap/uv/bin/uv" sync --project "$GITHUB_ACTION_PATH" --locked --no-dev --no-editable --python 3.12 || fail 'Unable to sync the locked ProofGate controller. Check Python 3.12, package-index access and runner disk space.'
         echo "python=$bootstrap/controller/bin/python" >> "$GITHUB_OUTPUT"
+        echo "bootstrap=$bootstrap" >> "$GITHUB_OUTPUT"
+        trap - EXIT
     - id: verify
       shell: bash
       env:
+        PG_BOOTSTRAP: ${{ steps.setup.outputs.bootstrap }}
         PG_PYTHON: ${{ steps.setup.outputs.python }}
         PG_REPO: ${{ inputs.repo }}
         PG_BASE: ${{ inputs.base }}
@@ -76,7 +88,9 @@ runs:
         PG_EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
         PG_EVENT_NUMBER: ${{ github.event.pull_request.number }}
         PG_EVENT_TITLE: ${{ github.event.pull_request.title }}
-        PG_GITHUB_TOKEN: ${{ github.token }}
+        PG_GITHUB_TOKEN: ${{ inputs.repo == '' && github.token || '' }}
       run: |
+        set -eu
         cd "$GITHUB_ACTION_PATH"
+        trap 'rm -rf -- "$PG_BOOTSTRAP"' EXIT
         "$PG_PYTHON" -I -m proofgate.github_action

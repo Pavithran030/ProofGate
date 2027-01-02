@@ -8,7 +8,7 @@ ProofGate compares committed base and head revisions, replays tests in isolated 
 
 ## Project status
 
-ProofGate is available for controlled, report-only evaluation from this repository. The `0.2.1b1` candidate targets a Python/pytest beta. A synthetic Python replay was demonstrated on Linux/KVM. The latest local controller checks and remaining release gates are recorded in the [implementation status](docs/implementation-status.md).
+ProofGate is available for controlled, report-only evaluation from this repository. The `v1.0.1` tag includes the Python/pytest advisory controller. A synthetic Python replay was demonstrated on Linux/KVM. The latest local controller checks and remaining release gates are recorded in the [implementation status](docs/implementation-status.md).
 
 | Capability | Readiness |
 | --- | --- |
@@ -112,11 +112,11 @@ protected_paths:
   - "docs/security/**"
 ```
 
-Additional protected globs extend the built-in restrictions. See the [configuration schema](schemas/config-v1.json) for accepted fields.
+Additional protected globs extend the built-in restrictions. They match whole repository paths, so use `docs/**` for a directory; globs that can never match, such as `docs/` or `/docs/**`, are rejected. See the [configuration schema](schemas/config-v1.json) for accepted fields.
 
 | Adapter | Supported scope |
 | --- | --- |
-| `pytest` | Conventional Python tests under `tests/`, candidate-line coverage and assertion transitions |
+| `pytest` | Python tests in `tests/` or `test/` directories at any depth or root-level `test_*.py` files, candidate-line coverage and assertion transitions |
 | `jest` | Experimental CommonJS `*.test.js` and `*.spec.js` suites with candidate statement coverage |
 | `jest-ts` | Experimental TypeScript/TSX and JavaScript suites transpiled through Babel in Jest's Node environment. Type checking and transformed source-line coverage require separate support. |
 | `go` | Experimental single-module projects with `*_test.go` suites. Generic test failures provide weak behavioral evidence; coverage is unavailable. |
@@ -125,23 +125,9 @@ Other recognized source languages receive the file inventory and manual review. 
 
 ## GitHub Actions integration
 
-Copy the [pinned workflow](.github/workflows/proofgate-report.yml) to the same path in your repository. The example below shows where to change the pin when upgrading.
+Copy the [consumer workflow](.github/workflows/proofgate-report.yml) to the same path in your repository. Each PR run looks up the current commit on ProofGate's public `main` branch, records a link to that commit in the job summary, and checks out the controller at that exact SHA. This opts your repository into future updates merged to ProofGate's `main`. A rerun can pick up a newer controller while reviewing the same PR commits.
 
-```yaml
-name: ProofGate advisory
-on: pull_request
-permissions:
-  contents: read
-concurrency:
-  group: proofgate-pr-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-jobs:
-  report:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: Pavithran030/ProofGate@REVIEWED_FULL_COMMIT_SHA
-```
+If your existing workflow contains `uses: Pavithran030/ProofGate@<SHA>`, replace the workflow once to enable automatic updates. Future controller updates then take effect on the next run.
 
 The [composite action](action.yml) installs its pinned uv and locked controller in a private runner environment using ProofGate's own `pyproject.toml` and `uv.lock`. The consuming repository can use any language and does not need Python project metadata. The action uses the read-only job token to fetch the event's immutable target and PR head into a fresh temporary Git object store, including fork heads when the pull ref is available. It checks the fetched SHAs and deletes the temporary clone after verification. Contributor code is only executed inside an explicitly configured worker.
 
@@ -157,8 +143,8 @@ For manually acquired objects or other events, supply `repo` (an absolute path t
 
 | Symptom | Resolution |
 | --- | --- |
-| `No pyproject.toml found` during `uv sync` | Update to the pinned workflow linked above. The external action installs its own locked project. |
-| Action revision unavailable | Confirm that the pinned full commit SHA is published in the ProofGate repository. |
+| `No pyproject.toml found` during `uv sync` | Update to the consumer workflow linked above. The external action installs its own locked project. |
+| Action revision unavailable | Check access to the public ProofGate repository and retry the run if GitHub was unavailable. |
 | Controller setup failed | Check runner Python/venv, package-index access, and disk space; see the job summary. |
 | Target or head fetch failed | Grant the job `contents: read`, check repository/fork access, and rerun the latest PR. |
 | PR revisions changed | Run the latest event; the action rejects a pull ref that does not match the event SHA. |

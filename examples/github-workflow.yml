@@ -1,8 +1,7 @@
-# Copy to .github/workflows/proofgate-report.yml in a consuming repository.
-# Replace REVIEWED_FULL_COMMIT_SHA with the full SHA of a reviewed ProofGate
-# revision containing the self-contained external action.
 name: ProofGate advisory
-on: pull_request
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
 concurrency:
@@ -13,4 +12,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: Pavithran030/ProofGate@REVIEWED_FULL_COMMIT_SHA
+      - name: Resolve ProofGate main
+        id: controller
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref="$(git ls-remote --exit-code https://github.com/Pavithran030/ProofGate.git refs/heads/main)"
+          sha="${ref%%$'\t'*}"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ && "$ref" == "$sha"$'\t'refs/heads/main ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "ProofGate controller from main: [$sha](https://github.com/Pavithran030/ProofGate/commit/$sha)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check out the resolved ProofGate controller
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Pavithran030/ProofGate
+          ref: ${{ steps.controller.outputs.sha }}
+          path: proofgate-controller
+          persist-credentials: false
+      - name: Review the pull request
+        uses: ./proofgate-controller

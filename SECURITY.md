@@ -6,8 +6,8 @@ ProofGate is a **report-only** pull request evidence tool. It is designed to avo
 
 | Version | Status | Security fixes |
 | --- | --- | --- |
-| `0.1.0` | Beta (report-only, Python/`pytest` primary) | Best-effort via patch releases |
-| `< 0.1.0` | Alpha / dev | Unsupported |
+| `v1.0.1` | Beta (report-only, Python/`pytest` primary) | Best-effort via patch releases |
+| `< 1.0.1` | Earlier beta and development builds | Unsupported |
 
 ## Reporting a vulnerability
 

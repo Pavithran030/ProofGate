@@ -11,6 +11,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python -m pip install uv==0.11.8
+      - run: uv lock --check
       - run: uv sync --locked --python 3.12
       - run: uv run --locked python -m pytest -q
   check:
@@ -25,12 +26,43 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m pip install uv==0.11.8
+      - run: uv lock --check
       - run: uv sync --locked --python "${{ matrix.python-version }}"
       - run: uv run --locked proofgate --help
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
       - run: uv run --locked mypy src/proofgate
       - run: uv run --locked pytest -q
+      - name: Create synthetic advisory comparison
+        id: fixture
+        if: github.event_name == 'push' && matrix.python-version == '3.12'
+        run: |
+          repo="$(mktemp -d "$RUNNER_TEMP/proofgate-fixture.XXXXXXXX")"
+          git init --quiet "$repo"
+          git -C "$repo" -c user.name=fixture -c user.email=fixture@example.invalid commit --quiet --allow-empty -m base
+          echo "base=$(git -C "$repo" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo hello > "$repo/README.md"
+          git -C "$repo" add README.md
+          git -C "$repo" -c user.name=fixture -c user.email=fixture@example.invalid commit --quiet -m docs
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          echo "head=$(git -C "$repo" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: ./
+        id: advisory
+        if: github.event_name == 'push' && matrix.python-version == '3.12'
+        with:
+          repo: ${{ steps.fixture.outputs.repo }}
+          base: ${{ steps.fixture.outputs.base }}
+          head: ${{ steps.fixture.outputs.head }}
+      - name: Verify action outputs
+        if: github.event_name == 'push' && matrix.python-version == '3.12'
+        env:
+          VERDICT: ${{ steps.advisory.outputs.verdict }}
+          REPORT: ${{ steps.advisory.outputs.report }}
+          REVIEW: ${{ steps.advisory.outputs.review }}
+        run: |
+          test "$VERDICT" = EXEMPT
+          test -s "$REPORT"
+          test -s "$REVIEW"
       - name: Check worker syntax
         run: |
           uv run --locked python -m py_compile worker/*.py

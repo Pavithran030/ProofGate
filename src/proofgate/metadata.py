@@ -3,7 +3,7 @@
 import json
 import re
 from datetime import UTC, date, datetime
-from http.client import HTTPSConnection
+from http.client import HTTPException, HTTPSConnection
 from urllib.parse import urlencode
 
 from pydantic import BaseModel, Field, TypeAdapter
@@ -31,7 +31,7 @@ def collect(repository: str, start: date, end: date, max_pages: int) -> bytes:
         raise ValueError("invalid repository")
     if start > end or not 1 <= max_pages <= 100:
         raise ValueError("invalid sampling window or page budget")
-    population = []
+    population: dict[int, dict[str, object]] = {}
     exhausted = False
     for page in range(1, max_pages + 1):
         query = urlencode(
@@ -64,7 +64,9 @@ def collect(repository: str, start: date, end: date, max_pages: int) -> bytes:
             for item in items:
                 merged = item.merged_at
                 if merged and start <= date.fromisoformat(merged[:10]) <= end:
-                    population.append(
+                    # Activity during retrieval can move a PR onto a later page.
+                    population.setdefault(
+                        item.number,
                         {
                             "repository": repository,
                             "number": item.number,
@@ -72,7 +74,7 @@ def collect(repository: str, start: date, end: date, max_pages: int) -> bytes:
                             "merged_at": merged,
                             "observed_target": item.base.sha,
                             "observed_head": item.head.sha,
-                        }
+                        },
                     )
             if (
                 len(items) < 100
@@ -80,6 +82,8 @@ def collect(repository: str, start: date, end: date, max_pages: int) -> bytes:
             ):
                 exhausted = True
                 break
+        except HTTPException:
+            raise OSError("incomplete metadata response") from None
         finally:
             connection.close()
     return json.dumps(
@@ -90,7 +94,7 @@ def collect(repository: str, start: date, end: date, max_pages: int) -> bytes:
             "end": end.isoformat(),
             "retrieved_at": datetime.now(UTC).isoformat(),
             "page_budget_exhausted": not exhausted,
-            "rows": population,
+            "rows": list(population.values()),
         },
         indent=2,
     ).encode()

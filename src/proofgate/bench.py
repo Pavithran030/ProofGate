@@ -15,9 +15,11 @@ from typing import Annotated
 from pydantic import Field, field_validator
 
 from proofgate import annotations
+from proofgate.git import InventoryError
 from proofgate.metadata import collect
-from proofgate.models import GitSHA, Record
+from proofgate.models import GitSHA, Record, checked_json
 from proofgate.policy import evaluate
+from proofgate.sandbox.qemu import QemuBackend
 from proofgate.statistics import Pair, campaign_statistics
 from proofgate.verification import Report, ReviewContext, atomic_write, verify
 
@@ -125,7 +127,11 @@ def add_commands(parent: argparse.ArgumentParser) -> None:
 
 def replay(args: argparse.Namespace) -> None:
     raw = _bounded(args.manifest)
-    rows = [ManifestRow.model_validate_json(line) for line in raw.splitlines() if line]
+    rows = [
+        ManifestRow.model_validate_json(checked_json(line))
+        for line in raw.splitlines()
+        if line
+    ]
     if len({(r.repository.lower(), r.number) for r in rows}) != len(rows):
         raise ValueError("duplicate manifest entry")
     strata: dict[tuple[str, str], list[ManifestRow]] = defaultdict(list)
@@ -139,6 +145,9 @@ def replay(args: argparse.Namespace) -> None:
             for r in members
         ):
             raise ValueError("manifest sampling counts are inconsistent")
+    if args.worker:
+        # Otherwise a bad bundle would permanently exclude every row it touches.
+        QemuBackend.load(args.worker)
     # A campaign binds input and worker profile to the implementation that produced it.
     identity = hashlib.sha256(raw)
     identity.update(
@@ -191,9 +200,12 @@ def replay(args: argparse.Namespace) -> None:
                     ),
                 ).model_dump_json()
                 error = None
-            except (ValueError, OSError):
+            except (InventoryError, OSError):
                 report = None
                 error = "INPUT_OR_REVISION_UNAVAILABLE"
+            except ValueError:
+                report = None
+                error = "CONFIGURATION_INVALID"
             with db:
                 db.execute(
                     "INSERT OR IGNORE INTO attempts VALUES(?,?,?,?,?)",
@@ -228,7 +240,7 @@ def analyze(database: Path, out: Path) -> None:
                 exclusions += 1
                 writer.writerow([repo, num, stratum, "", "", reason])
             else:
-                r = Report.model_validate_json(raw)
+                r = Report.model_validate_json(checked_json(raw))
                 inputs = (
                     r.classification.kind,
                     r.candidates,
@@ -260,7 +272,7 @@ def analyze(database: Path, out: Path) -> None:
                     )
                     table = repeat_sensitivity.setdefault(str(count), {})
                     table[decision.verdict] = table.get(decision.verdict, 0) + 1
-                row = ManifestRow.model_validate_json(row_json)
+                row = ManifestRow.model_validate_json(checked_json(row_json))
                 if not 0 < row.selected <= row.population or (row.target, row.head) != (
                     r.revisions.target_sha,
                     r.revisions.head_sha,
@@ -324,7 +336,9 @@ def command(args: argparse.Namespace) -> int:
             args.out, collect(args.repository, args.start, args.end, args.max_pages)
         )
     elif args.bench_command == "sample":
-        profile = SampleProfile.model_validate_json(_bounded(args.profile))
+        profile = SampleProfile.model_validate_json(
+            checked_json(_bounded(args.profile))
+        )
         atomic_write(
             args.out,
             "".join(r.model_dump_json() + "\n" for r in sample(profile)).encode(),

@@ -1,5 +1,6 @@
 """Portable records for individual observations. Policy decisions come later."""
 
+import json
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -11,6 +12,21 @@ Digest = Annotated[str, Field(pattern=r"^sha256:[0-9a-f]{64}$")]
 Identifier = Annotated[
     str, Field(min_length=1, max_length=1024, pattern=r"^[^\x00-\x1f\x7f]+$")
 ]
+
+
+def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate JSON field")
+    return fields
+
+
+def checked_json(data: str | bytes) -> str | bytes:
+    try:
+        json.loads(data, object_pairs_hook=unique_fields)
+    except RecursionError:
+        raise ValueError("JSON nested too deeply") from None
+    return data
 
 
 class Record(BaseModel):

@@ -395,3 +395,25 @@ def test_bench_resume(tmp_path: Path) -> None:
         summary["statistics"]["by_class"]["DOCS"]["aware"]["weighted_acceptance_proxy"]
         == 1
     )
+
+
+@pytest.mark.parametrize("status", ["SKIP", "XFAIL"])
+def test_inherited_optional_test_preserves_bugfix_evidence(status):
+    inherited = Outcome(test_id="platform_specific", status=status)
+    observed = tuple(
+        r.model_copy(update={"tests": (*r.tests, inherited)}) if r.cell != "BH" else r
+        for r in runs("fixed")
+    )
+    assert (
+        evaluate("BUGFIX", ("tests/test_new.py",), (), observed, 3).verdict
+        == "VERIFIED"
+    )
+
+
+def test_changed_test_module_helper_needs_review():
+    path = "tests/test_old.py"
+    base = Blob("a" * 40, "100644", b"def test_old(): assert True\n")
+    head = Blob(
+        "b" * 40, "100644", base.data + b"factor = 2\ndef test_new(): assert factor\n"
+    )
+    assert "EXISTING_TEST_EDITED" in plan({path: base}, {path: head})[2]

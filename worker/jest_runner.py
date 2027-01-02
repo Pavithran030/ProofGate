@@ -125,11 +125,13 @@ def main() -> int:
             collectCoverageFrom=list(changed),
             reporters=["/opt/proofgate/jest_coverage.cjs"],
         )
+    config_path = Path("/work/proofgate-jest-config.json")
+    config_path.write_text(json.dumps(config), encoding="utf-8")
     args = [
         "/usr/bin/node",
         "/opt/proofgate/node_modules/jest/bin/jest.js",
         "--config",
-        json.dumps(config),
+        str(config_path),
         "--runInBand",
         "--ci",
         "--no-cache",

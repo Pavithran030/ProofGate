@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+from proofgate.models import checked_json
 from proofgate.sandbox.base import RawRun, WorkerProfile
 from proofgate.sandbox.process import OutputLimit, run_emulator
 
@@ -71,7 +72,7 @@ class QemuBackend:
             raw = stream.read(4097)
         if len(raw) > 4096:
             raise ValueError("worker profile exceeds limit")
-        return cls(bundle, WorkerProfile.model_validate_json(raw))
+        return cls(bundle, WorkerProfile.model_validate_json(checked_json(raw)))
 
     def _args(self) -> list[str]:
         p = self.profile

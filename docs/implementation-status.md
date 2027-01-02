@@ -1,5 +1,47 @@
 # Implementation status
 
+## 2027-01-02 full source review
+
+Read the controller, worker, workflows, schemas and tests, and reproduced each defect below before changing it. Phase: P8 maintenance, report-only.
+
+| Area | Change |
+| --- | --- |
+| `classifier.py`, `config.py` | Dependency file variants no longer qualify as documentation. Globs that cannot match are rejected. |
+| `git.py` | Workerless reports list changes and names that replay does not support. Materialization rules are unchanged. |
+| `replay.py`, `policy.py` | Plain methods added to existing test classes are supported. Further Jest and Go fixture changes are flagged. Backend failure reasons take priority over review flags. |
+| `worker/pytest_runner.py` | Unmet `pytest.raises` and `pytest.fail` expectations count as assertion failures. Existing bundles need a rebuild. |
+| `cli.py`, `bench.py`, `metadata.py` | UTF-8 redirected output, early output directory check, upfront bundle validation, separate `CONFIGURATION_INVALID` exclusion, duplicate removal across metadata pages. |
+
+Regression cases are in `tests/test_hardening.py`. Windows results: Ruff lint and format, mypy, `uv lock --check`, worker syntax and the wheel/sdist build exited 0; pytest reported 175 passed and 5 skipped (four opt-in VM tests, one POSIX-only), run as three parallel groups covering all 12 files.
+
+The owner then asked for remaining adoption gaps to be closed. Features may now verify when candidates hit an import error on the base (spec section 14.2, case C). Python declaration lines no longer count toward candidate coverage, which changes the section 9.1 denominator. Nested `tests/` and `test/` directories and root-level `test_*.py` files are replayed. Criss-cross histories are reported without replay. The pytest runner was exercised on the controller with a synthetic new-module feature, outside a VM. Guest evidence remains forgeable by the tests it observes. Blockers: no live QEMU/KVM replay or hosted PR was run for this change. Next step: rebuild the bundle and run the opt-in replay on an approved worker, then check a hosted fork PR.
+
+## Consumer workflow updates from upstream main
+
+The report workflow and example now resolve the public upstream main branch once per run, display its SHA, and check out the controller at that SHA. Existing fixed-SHA workflows need one replacement. README and release-prep tests cover the setup. The resolver reached GitHub and recorded 334a81743a14b77a5e6c22ecf7375d1aaf24c09f. Ruff lint/format, mypy and pytest exited 0 (128 passed, 5 skipped, one cache warning). A hosted consumer PR remains the integration gate.
+
+## 2027-01-01 advisory workflow maintenance
+
+Reviewed the 24 findings in the audit of 334a817. The owner subsequently selected automatic upstream main tracking for consumer installs.
+
+| Findings | Disposition |
+| --- | --- |
+| WF-1, WF-2 | Workerless action reads the diff without snapshotting entire trees. Common bracketed and Unicode names are accepted as metadata. Failures to establish a comparison return a diagnostic JSON and Markdown when output files are writable. Unsafe materialization and ambiguous histories remain blocked. |
+| WF-3, WF-4, WF-5 | Bounded acquisition deadline and retries on unsuccessful base or fallback fetch, matched SHA formats, bounded batch blob reads. Full history is retained for accurate merge bases. Large downloads and live SHA-256 hosting remain unverified. |
+| WF-6 | Current strict report-mode config remains authoritative. Section 10 of the spec describes a proposed schema. |
+| WF-7, WF-8 | Templates handle title edits, token scope follows acquisition mode, temporary environments are cleaned on ordinary exits, pinned archives identify their SHA, build backends are pinned. Registry staging contains only distributions. CI includes lock validation and a synthetic action smoke test on push. Hosted CI and scanner/SBOM qualification remain open. |
+| SEC-1, SEC-5 | Guest evidence remains untrusted. Independent observation and VM/process hardening require separate worker implementation and approved isolation testing. |
+| SEC-2, SEC-3 | Compare existing pytest module structure, flag helper/import changes, use segment-aware protected globs and recognize nested dependency files. |
+| SEC-4, SEC-6 | Controller evidence, bundle profiles and campaign models reject duplicate fields. CLI report, validate and config paths check file type. Guest-side parsers and filesystem races remain open. |
+| BUG-1, BUG-2, BUG-3 | Handle strict and non-strict XPASS, inherited optional tests and stable runtime regressions. BH assertion evidence is still required for bugfix verification. |
+| BUG-4, BUG-5 | More conservative Markdown forms and CRLF supported. Source and test diffs can gather evidence with ordinary titles while classification remains manual. |
+| BUG-6 | Jest passes generated config by file. Broader pytest discovery, coverage attribution, Go and TypeScript adapter parity remain open. |
+| BUG-7, BUG-8 | Collection diagnostics account for repeat completeness and stability. Operational flags receive higher priority. Standalone clone restrictions and early execution cutoff remain. Worktree/bare support remains open. |
+| BUG-9, BUG-10 | Annotation keys normalize repository case and require positive PR numbers. Metadata rate limiting, campaign provenance, exports, configurable policy and further reporting refinements remain open. |
+
+Changed files include the action and workflows, pyproject and lock, controller acquisition, classification, verification, policy and replay, CLI and campaign parsing, pytest/Jest adapters, regression tests and documentation. Windows checks exited 0 for Ruff lint and format, mypy, pytest (128 passed, 5 skipped, one cache-permission warning), lock check, workflow YAML and shell syntax, worker Python syntax, wheel/sdist build and clean Python 3.12 wheel installation with CLI validation. Next gates are a hosted fork PR and approved disposable Linux/KVM replay.
+
+
 ## P5 self-contained consumer action, 28 December 2026
 
 An external PR workflow reported successful uv installation followed by `No pyproject.toml found`. The self-repository workflow had been reused in a consuming repository, so its `uv sync` targeted that repository and its local `./` action path. The new consumer template (`examples/github-workflow.yml`) invokes the external action pinned to a reviewed full SHA. The composite action (`action.yml`) creates its own runner environment, installs pinned uv, and syncs the locked ProofGate project using its action directory. The consumer needs no checkout or Python package metadata. The self-repository workflow retains the trusted base checkout and explicit inputs for compatibility with earlier base revisions.
@@ -309,14 +351,14 @@ The backend supplies bounded stdin to the pinned image entrypoint, without host 
 
 The P2 live exit gate remains open. No approved disposable Linux worker has been identified. Live fixture execution, resource isolation and timeout cleanup on a real Docker daemon remain unverified. The next gate action is the documented integration check on the approved worker. P3 through P8 remain outstanding. No sandbox infrastructure was enabled and no commits were created.
 
-### P5 maintenance — copy-ready PR workflow
+### P5 maintenance â€” copy-ready PR workflow
 
 The repository workflow now calls the external action at the locally recorded origin/main SHA. README documents direct copying and tests/test_release_prep.py checks the external pin and read-only permissions. Ruff lint and format, mypy and pytest exited 0. The suite reported 119 passed and 5 skipped before the new regression test, which passed separately. A hosted consumer PR remains the next validation step.
 
-### Production release qualification — controller at 7939ddcf4a32f322a3fff9364ce5564c8e360493
+### Production release qualification â€” controller at 7939ddcf4a32f322a3fff9364ce5564c8e360493
 
 On Windows, lock check, Ruff lint and format, mypy and pytest exited 0 (120 passed, 5 skipped). The wheel and source archive built at the existing 0.2.1b1 version. Only this status file changed. Hosted consumer PR validation, candidate-specific Linux/KVM evidence and independent isolation review require separate qualification. Next step is the hosted consumer PR and hosted CI for the chosen release scope. Production publication remains pending.
 
-### Release maintenance — Git-derived package version
+### Release maintenance â€” Git-derived package version
 
 Updated pyproject.toml, uv.lock, the release workflow, Report.tool_version, its schema and compatibility tests, and the release guide. Hatch VCS obtains the version from Git and report creation reads installed distribution metadata. Source trees without Git or sdist metadata use 0.0.0.dev0. Temporary local tags v1.0.1 and v1.1.0-beta.1 produced sdists and wheels with verified wheel versions 1.0.1 and 1.1.0b1. Lock checks, Ruff lint/format, mypy and pytest exited 0 (119 passed, 5 skipped, one pytest cache permission warning). Next step is to merge and qualify the corrected commit before pushing a fresh release tag. No hosted release was run.

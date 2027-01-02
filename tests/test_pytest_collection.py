@@ -52,7 +52,7 @@ def test_guest_recorder_classifies_collection_failure(
 
 @pytest.mark.parametrize("kind", ["BUGFIX", "FEATURE"])
 @pytest.mark.parametrize("status", ["IMPORT_ERROR", "COLLECTION_ERROR"])
-def test_collection_record_is_inconclusive(kind: str, status: str) -> None:
+def test_collection_failure_on_base(kind: str, status: str) -> None:
     original = runs("fixed")
     recorded = []
     for run in original:
@@ -77,6 +77,18 @@ def test_collection_record_is_inconclusive(kind: str, status: str) -> None:
         decision = evaluate(
             kind, ("tests/test_new.py",), (), tuple(recorded), 3, strict=strict
         )
+        if (kind, status, strict) == ("FEATURE", "IMPORT_ERROR", False):
+            # New API: head passes with sufficient coverage and no regression.
+            assert decision.verdict == "VERIFIED"
+            uncovered = [
+                r.model_copy(update={"coverage": {"code.py": ((1, 2, 3), (1,))}})
+                if r.cell == "HH"
+                else r
+                for r in recorded
+            ]
+            weak = evaluate(kind, ("tests/test_new.py",), (), tuple(uncovered), 3)
+            assert weak.reason == "INSUFFICIENT_DIFF_COVERAGE"
+            continue
         assert decision.verdict == "INCONCLUSIVE"
         assert decision.reason == "CANDIDATE_COLLECTION_FAILED_ON_BASE"
 
@@ -105,3 +117,24 @@ def test_inconsistent_collection_results_fail_closed(code: int, payload: bytes) 
     )
     assert run.state == "infrastructure_failure"
     assert not run.tests
+
+
+@pytest.mark.parametrize(
+    ("code", "payload", "state"),
+    [
+        (1, b'{"tests":[{"test_id":"x","status":"XPASS"}]}', "completed"),
+        (0, b'{"tests":[{"test_id":"x","status":"XPASS"}]}', "completed"),
+        (
+            0,
+            b'{"tests":[{"test_id":"x","status":"FAIL","status":"PASS"}]}',
+            "infrastructure_failure",
+        ),
+    ],
+)
+def test_xpass_and_duplicate_fields(code, payload, state):
+    sample = runs("fixed")[0]
+    attempt = RawRun("completed", "completed", "fixture", code, payload)
+    result = observe(
+        attempt, "HH", 0, sample.revisions, sample.config_digest, sample.image_digest, 0
+    )
+    assert result.state == state

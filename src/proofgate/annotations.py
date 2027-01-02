@@ -8,6 +8,7 @@ import sqlite3
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from proofgate.models import checked_json
 from proofgate.verification import Report, atomic_write
 
 CLASSES = (
@@ -62,10 +63,11 @@ def _labels(path: Path) -> dict[tuple[str, int], tuple[str, str]]:
     for row in rows:
         if None in row or any(not row[field] for field in FIELDS):
             raise ValueError("incomplete annotation")
-        key = row["repository"], int(row["number"])
+        key = row["repository"].lower(), int(row["number"])
         labels = row["intent"], row["evidence"]
         if (
-            key in result
+            key[1] <= 0
+            or key in result
             or labels[0] not in CLASSES
             or labels[1] not in {"PLAUSIBLE", "INSUFFICIENT", "UNCERTAIN"}
         ):
@@ -96,7 +98,7 @@ def score(
     missing = 0
     for repo, num in sorted(a):
         row = db.execute(
-            "SELECT attempts.report FROM manifest LEFT JOIN attempts USING(repository,number) WHERE repository=? AND number=?",
+            "SELECT attempts.report FROM manifest LEFT JOIN attempts USING(repository,number) WHERE repository=? COLLATE NOCASE AND number=?",
             (repo, num),
         ).fetchone()
         if row is None:
@@ -104,7 +106,7 @@ def score(
         if row[0] is None:
             missing += 1
         else:
-            kind = Report.model_validate_json(row[0]).classification.kind
+            kind = Report.model_validate_json(checked_json(row[0])).classification.kind
             if kind not in CLASSES:
                 raise ValueError("unrecognized classification")
             confusion[truth[repo, num][0]][kind] += 1

@@ -4,7 +4,7 @@ import hashlib
 from typing import Annotated, Literal
 
 import yaml  # type: ignore[import-untyped]
-from pydantic import Field, StrictInt
+from pydantic import Field, StrictInt, field_validator
 
 from proofgate.git import InventoryError, ObjectReader
 from proofgate.models import Record
@@ -19,6 +19,15 @@ class Profile(Record):
     mode: Literal["report"] = "report"
     adapter: Literal["pytest", "jest", "go", "jest-ts"] = "pytest"
     protected_paths: Annotated[tuple[Glob, ...], Field(max_length=64)] = ()
+
+    @field_validator("protected_paths")
+    @classmethod
+    def reject_unmatchable_globs(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        # "docs/" or "/src/**" can never match a repository path, so accepting them
+        # would silently leave the intended files unprotected.
+        if any(part in {"", ".", ".."} for glob in value for part in glob.split("/")):
+            raise ValueError("protected path glob can never match")
+        return value
 
 
 class ProfileError(ValueError):

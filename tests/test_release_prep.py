@@ -56,18 +56,30 @@ def test_action_passes_untrusted_inputs_only_through_environment() -> None:
         (ROOT / "examples/github-workflow.yml").read_text(encoding="utf-8")
     )
     assert consumer["permissions"] == {"contents": "read"}
-    assert consumer["jobs"]["report"]["steps"] == [
-        {"uses": "Pavithran030/ProofGate@REVIEWED_FULL_COMMIT_SHA"}
-    ]
+    assert consumer == yaml.safe_load(
+        (ROOT / ".github/workflows/proofgate-report.yml").read_bytes()
+    )
 
 
-def test_copy_ready_workflow_uses_only_pinned_external_action() -> None:
+def test_workflow_resolves_upstream_main_and_runs_that_controller() -> None:
     path = ROOT / ".github/workflows/proofgate-report.yml"
     workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert workflow["permissions"] == {"contents": "read"}
-    (step,) = workflow["jobs"]["report"]["steps"]
-    assert set(step) == {"uses"}
-    assert re.fullmatch(r"Pavithran030/ProofGate@[0-9a-f]{40}", step["uses"])
+    resolve, checkout, review = workflow["jobs"]["report"]["steps"]
+    assert resolve["id"] == "controller"
+    assert (
+        "https://github.com/Pavithran030/ProofGate.git refs/heads/main"
+        in resolve["run"]
+    )
+    assert "github.event" not in resolve["run"]
+    assert re.fullmatch(r"actions/checkout@[0-9a-f]{40}", checkout["uses"])
+    assert checkout["with"] == {
+        "repository": "Pavithran030/ProofGate",
+        "ref": "${{ steps.controller.outputs.sha }}",
+        "path": "proofgate-controller",
+        "persist-credentials": False,
+    }
+    assert review["uses"] == "./proofgate-controller"
 
 
 def test_all_published_schemas_match_models() -> None:

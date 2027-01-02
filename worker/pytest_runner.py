@@ -36,13 +36,17 @@ class Recorder:
     def pytest_runtest_makereport(self, item, call):
         result = yield
         report = result.get_result()
-        if report.failed:
+        if report.failed and str(report.longrepr).startswith("[XPASS(strict)]"):
+            status = "XPASS"
+        elif report.failed:
+            error = call.excinfo.value if call.excinfo else None
+            # pytest.raises and pytest.fail raise Failed for an unmet expectation.
+            # pytest's own usage errors use the same type without a traceback.
+            unmet = isinstance(error, AssertionError) or (
+                isinstance(error, pytest.fail.Exception) and error.pytrace
+            )
             status = (
-                "ASSERTION_FAIL"
-                if call.when == "call"
-                and call.excinfo
-                and call.excinfo.errisinstance(AssertionError)
-                else "RUNTIME_ERROR"
+                "ASSERTION_FAIL" if call.when == "call" and unmet else "RUNTIME_ERROR"
             )
         elif report.skipped:
             status = "XFAIL" if hasattr(report, "wasxfail") else "SKIP"
@@ -53,14 +57,24 @@ class Recorder:
         self.outcomes[item.nodeid] = status
 
 
+def full_suite(root):
+    """Topmost test directories plus root-level test modules, as the planner sees them."""
+    found = {path.name for path in root.glob("test_*.py")}
+    for name in ("test", "tests"):
+        for path in root.rglob(name):
+            parts = path.relative_to(root).parts
+            if path.is_dir() and {"test", "tests"}.isdisjoint(parts[:-1]):
+                found.add("/".join(parts))
+    return sorted(found)
+
+
 def run_pytest(recorder, selected):
     if not selected:
-        try:
-            Path("tests").stat()
-        except FileNotFoundError:
+        selected = full_suite(Path("."))
+        if not selected:
             return pytest.ExitCode.NO_TESTS_COLLECTED
     return pytest.main(
-        ["-q", "-c", "/dev/null", "--rootdir=.", "--", *(selected or ["tests"])],
+        ["-q", "-c", "/dev/null", "--rootdir=.", "--", *selected],
         plugins=[recorder],
     )
 

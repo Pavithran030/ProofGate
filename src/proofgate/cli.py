@@ -1,8 +1,10 @@
 """Inspect the versioned run contract without executing a repository."""
 
 import argparse
+import io
 import json
 import sqlite3
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -10,7 +12,7 @@ from proofgate import bench
 from proofgate.classifier import classify
 from proofgate.config import load_profile
 from proofgate.git import InventoryError, open_objects
-from proofgate.models import Observation
+from proofgate.models import Observation, unique_fields
 from proofgate.sandbox.qemu import local_prerequisites
 from proofgate.verification import (
     Report,
@@ -22,13 +24,6 @@ from proofgate.verification import (
 )
 
 MAX_BYTES = 1_048_576
-
-
-def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise ValueError("duplicate JSON field")
-    return fields
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -85,6 +80,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--format", choices=["markdown", "json"], default="markdown"
     )
     args = parser.parse_args(argv)
+    # Redirected Windows output otherwise uses a legacy code page and fails on
+    # Unicode titles and paths.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
+    if args.command in {"report", "validate"} and not args.file.is_file():
+        print("Expected a regular input file.")
+        return 2
     if args.command == "bench":
         try:
             return bench.command(args)
@@ -103,6 +105,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         except ValueError:
             parser.error("invalid review identity")
+        # Check before a replay that can take many minutes.
+        if args.output is not None and not args.output.parent.is_dir():
+            parser.error("output directory does not exist")
         try:
             if args.dry_run:
                 replay, _ = prepare(
@@ -145,7 +150,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raw = stream.read(32 * MAX_BYTES + 1)
             if len(raw) > 32 * MAX_BYTES:
                 parser.error("report exceeds size limit")
-            json.loads(raw, object_pairs_hook=_unique_fields)
+            json.loads(raw, object_pairs_hook=unique_fields)
             report = Report.model_validate_json(raw)
         except (OSError, ValueError, RecursionError):
             parser.exit(2, "invalid report\n")
@@ -198,7 +203,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if len(data) > MAX_BYTES:
             parser.error("observation exceeds one MiB")
         # Validate names at every depth before applying Pydantic's JSON-mode types.
-        json.loads(data.decode("utf-8"), object_pairs_hook=_unique_fields)
+        json.loads(data.decode("utf-8"), object_pairs_hook=unique_fields)
         observation = Observation.model_validate_json(data)
     except (OSError, ValueError, RecursionError):
         parser.error("unreadable file or invalid observation")
